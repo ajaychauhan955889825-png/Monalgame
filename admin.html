@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AdePlay team upload</title>
+<style>
+body{background:#17103a;color:#fff;font:16px sans-serif;max-width:480px;margin:auto;padding:20px}
+label{display:block;margin:14px 0 4px}
+input,select,button{width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:0;font:inherit}
+input,select{background:#251b57;color:#fff}
+button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
+</style></head><body>
+<h1>Upload a game</h1>
+<form id="f">
+<label>Repository (owner/name)<input id="repo" required></label>
+<label>GitHub token<input id="token" type="password" required autocomplete="off"></label>
+<label>Game name (English)<input id="name" required></label>
+<label>Category<select id="cat"><option>Arcade</option><option>Racing</option><option>Puzzle</option><option>Action</option><option>Sports</option></select></label>
+<label>Game HTML file<input id="game" type="file" accept=".html" required></label>
+<label>Thumbnail<input id="thumb" type="file" accept="image/png,image/jpeg,image/webp" required></label>
+<button id="go">Upload game</button>
+</form>
+<p id="msg" role="status"></p>
+<script>
+const $=id=>document.getElementById(id);
+const enc=t=>btoa(unescape(encodeURIComponent(t)));
+const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(",")[1]);r.onerror=no;r.readAsDataURL(f)});
+async function api(path,body){
+ const r=await fetch(`https://api.github.com/repos/${$("repo").value.trim()}/contents/${path}`,{
+  method:body?"PUT":"GET",cache:"no-store",
+  headers:{Authorization:"Bearer "+$("token").value.trim(),Accept:"application/vnd.github+json"},
+  body:body&&JSON.stringify(body)});
+ if(r.status==404&&!body)return null;
+ if(!r.ok)throw new Error(r.status+" "+(await r.json()).message);
+ return r.json();
+}
+async function save(path,content){
+ const old=await api(path);
+ await api(path,{message:"Add "+path,content,sha:old?.sha});
+}
+$("f").onsubmit=async e=>{
+ e.preventDefault();
+ const name=$("name").value.replace(/[<>&"'`]/g,"").trim();
+ const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+ if(!slug){$("msg").textContent="Write the game name in English letters.";return}
+ $("go").disabled=true;$("msg").textContent="Uploading...";
+ try{
+  const t=$("thumb").files[0];
+  const thumb=`thumbs/${slug}.${t.name.split(".").pop().toLowerCase()}`;
+  const site=new URL(".",location.href).href;
+  await save(`games/${slug}.html`,await b64($("game").files[0]));
+  await save(thumb,await b64(t));
+  await save(`play/${slug}.html`,enc(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Play ${name} online free | AdePlay</title><meta name="description" content="Play ${name} free in your browser on AdePlay."><link rel="canonical" href="${site}play/${slug}.html"><style>body{margin:0;background:#17103a;color:#fff;font:16px sans-serif;text-align:center}a{color:#ffd23f}iframe{width:100%;height:80vh;border:0}</style></head><body><p><a href="../">AdePlay home</a></p><h1>${name}</h1><iframe src="../games/${slug}.html" title="${name}" allowfullscreen></iframe></body></html>`));
+  const old=await api("games.json");
+  const list=old?JSON.parse(decodeURIComponent(escape(atob(old.content.replace(/\n/g,""))))):[];
+  const games=[...list.filter(g=>g.slug!=slug),{name,slug,cat:$("cat").value,thumb}];
+  await api("games.json",{message:"Add "+name,content:enc(JSON.stringify(games)),sha:old?.sha});
+  const urls=[site,...games.map(g=>`${site}play/${g.slug}.html`)];
+  await save("sitemap.xml",enc(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u=>`<url><loc>${u}</loc></url>`).join("")}</urlset>`));
+  $("msg").textContent=name+" uploaded. It will show on the site in a few minutes.";
+ }catch(err){$("msg").textContent="Upload failed: "+err.message}
+ $("go").disabled=false;
+};
+</script></body></html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdePlay: free online games</title>
+<meta name="description" content="Play free online games on AdePlay, right in your browser.">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#17103a;color:#fff;font:600 16px Nunito,sans-serif;padding-bottom:40px}
+header,main,footer{max-width:960px;margin:auto;padding:16px}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font:34px 'Lilita One',sans-serif;color:#ffd23f;text-shadow:0 4px 0 #c2410c}
+input{flex:1;min-width:160px;padding:12px 18px;border:2px solid #4c3a9a;border-radius:30px;background:#251b57;color:#fff;font:inherit}
+.hero{min-height:240px;border-radius:26px;padding:24px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:10px;position:relative;overflow:hidden;background:linear-gradient(160deg,#35d0ff,#7c4dff 65%)}
+.hero b{font:56px 'Lilita One',sans-serif;text-shadow:0 5px 0 #2b1673;z-index:1}
+.sun{position:absolute;right:24px;top:24px;font-size:90px;animation:bob 3s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(12px) rotate(8deg)}}
+button{font:800 15px Nunito,sans-serif;border:0;border-radius:30px;cursor:pointer;padding:11px 22px;color:#fff;background:#4c3a9a}
+button:focus-visible,input:focus-visible{outline:3px solid #fff}
+.play{background:#ffd23f;color:#2b1673;box-shadow:0 5px 0 #c2410c;z-index:1}
+nav{display:flex;gap:10px;overflow-x:auto;padding:20px 0}
+nav button{white-space:nowrap}
+nav button.on{background:#ff5d73}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
+.card{aspect-ratio:1;border-radius:20px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;box-shadow:0 6px 0 #0006;transition:transform .15s}
+.card:hover{transform:translateY(-5px)}
+.card{color:#fff;text-decoration:none;font-weight:800;text-align:center}
+.card img{width:100%;height:75%;object-fit:cover;border-radius:14px}
+.play{display:none;padding:11px 22px;border-radius:30px;text-decoration:none;font-weight:800}
+footer{color:#b9aef0;font-size:14px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1>AdePlay</h1><input id="search" type="search" placeholder="Search games" aria-label="Search games"></header>
+<main>
+<section class="hero"><div class="sun">🎮</div><b>Ade</b><p>Our own game. Jump in and play.</p><a class="play" id="ade" href="play/ade.html">Play Ade</a></section>
+<nav id="cats"></nav>
+<div id="grid"></div>
+</main>
+<footer>AdePlay. Free games in your browser.</footer>
+<script>
+let games=[],cat="All";
+const $=id=>document.getElementById(id);
+function draw(){
+ const q=$("search").value.toLowerCase();
+ $("grid").innerHTML=games.filter(g=>(cat=="All"||g.cat==cat)&&g.name.toLowerCase().includes(q))
+  .map(g=>`<a class="card" style="background:#4c3a9a" href="play/${g.slug}.html"><img src="${g.thumb}" alt="${g.name}" loading="lazy">${g.name}</a>`).join("")||"<p>No games here yet.</p>";
+ $("cats").innerHTML=["All",...new Set(games.map(g=>g.cat))].map(c=>`<button class="${c==cat?'on':''}" onclick="cat='${c}';draw()">${c}</button>`).join("");
+}
+$("search").oninput=draw;draw();
+fetch("games.json",{cache:"no-store"}).then(r=>r.ok?r.json():[]).then(d=>{
+ games=d;draw();
+ if(d.some(g=>g.slug=="ade"))$("ade").style.display="inline-block";
+}).catch(()=>{});
+</script>
+</body>
+</html>
