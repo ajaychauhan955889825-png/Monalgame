@@ -1,0 +1,2575 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Snake Arena</title>
+    <style>
+        /* Reset & 16:9 Fullscreen Viewport Guard */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #060a13;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: #f8fafc;
+        }
+        canvas#game {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            display: block;
+            z-index: 1;
+            background: #060a13;
+            cursor: crosshair;
+        }
+
+        /* Glassmorphic HUD Panels */
+        .hud-panel {
+            background: rgba(10, 16, 30, 0.8);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(56, 189, 248, 0.36);
+            box-shadow: 0 8px 26px rgba(0, 0, 0, 0.58);
+        }
+
+        /* Top-Left Player Profile, 5 Skins, Minimap & Active Power-Ups */
+        .top-left-hud {
+            position: fixed;
+            top: 14px;
+            left: 14px;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: min(300px, 60vw);
+        }
+        .profile-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+        }
+        .profile-card {
+            border-radius: 16px;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex: 1;
+            min-width: 0;
+        }
+        .avatar-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #10b981, #22d3ee);
+            border: 2px solid #ffffff;
+            flex-shrink: 0;
+            box-shadow: 0 0 12px #22d3ee;
+        }
+        .profile-fields {
+            flex: 1;
+            min-width: 0;
+        }
+        .name-input {
+            width: 100%;
+            background: rgba(4, 8, 20, 0.88);
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 700;
+            padding: 5px 8px;
+            border-radius: 8px;
+            border: 1px solid rgba(100, 116, 139, 0.6);
+            outline: none;
+            touch-action: auto;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        .name-input:focus {
+            border-color: #22d3ee;
+        }
+        .stats-line {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 6px;
+            font-size: 12px;
+            color: #cbd5e1;
+            gap: 8px;
+        }
+        .stats-line strong.len {
+            color: #fbbf24;
+            font-size: 14px;
+        }
+        .stats-line strong.rank {
+            color: #38bdf8;
+        }
+
+        /* 5 Selectable Snake Skin Pills */
+        .skin-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 7px;
+            flex-wrap: wrap;
+        }
+        .skin-btn {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.28);
+            cursor: pointer;
+            padding: 0;
+            transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+            flex-shrink: 0;
+        }
+        .skin-btn:hover {
+            transform: scale(1.12);
+        }
+        .skin-btn.active {
+            border-color: #ffffff;
+            transform: scale(1.18);
+            box-shadow: 0 0 12px rgba(255, 255, 255, 0.85);
+        }
+
+        /* Circular Minimap */
+        .minimap-shell {
+            border-radius: 50%;
+            padding: 4px;
+            pointer-events: none;
+            flex-shrink: 0;
+        }
+        canvas#minimap {
+            border-radius: 50%;
+            display: block;
+        }
+
+        /* Active Power-Up Countdown Badges */
+        .powerup-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .powerup-badge {
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            color: #ffffff;
+            animation: badgePulse 1.2s infinite ease-in-out;
+        }
+        .powerup-badge span.timer {
+            background: rgba(0, 0, 0, 0.55);
+            padding: 1px 6px;
+            border-radius: 999px;
+            font-family: monospace;
+        }
+        @keyframes badgePulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.04); }
+        }
+
+        /* Top-Right Action Bar & Live Leaderboard */
+        .top-right-hud {
+            position: fixed;
+            top: 14px;
+            right: 14px;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+        .action-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 6px;
+            max-width: min(440px, 58vw);
+        }
+        .hud-btn {
+            border-radius: 12px;
+            padding: 8px 10px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #f8fafc;
+            cursor: pointer;
+            transition: transform 0.08s ease, box-shadow 0.15s ease;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+        }
+        .hud-btn:active {
+            transform: scale(0.95);
+        }
+        .thumb-btn {
+            background: linear-gradient(135deg, #0284c7 0%, #6366f1 100%);
+            border: 1px solid rgba(165, 180, 252, 0.6);
+            box-shadow: 0 0 16px rgba(99, 102, 241, 0.45);
+        }
+        .lb-card {
+            border-radius: 16px;
+            padding: 9px 12px;
+            width: min(215px, 44vw);
+        }
+        .lb-title {
+            font-size: 12px;
+            font-weight: 800;
+            color: #38bdf8;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.85);
+            padding-bottom: 5px;
+            margin-bottom: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .lb-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            font-size: 11px;
+        }
+        .lb-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 6px;
+            border-radius: 6px;
+            color: #cbd5e1;
+        }
+        .lb-row-left {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            overflow: hidden;
+        }
+        .lb-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .lb-swatch {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.75);
+            flex-shrink: 0;
+        }
+        .lb-you-tag {
+            font-size: 9px;
+            font-weight: 800;
+            padding: 1px 4px;
+            border-radius: 4px;
+            background: #22d3ee;
+            color: #042f2e;
+            flex-shrink: 0;
+        }
+        .lb-row.me {
+            background: rgba(34, 211, 238, 0.22);
+            border: 1px solid rgba(34, 211, 238, 0.55);
+            color: #ffffff;
+            font-weight: 700;
+        }
+
+        /* Bottom-Left 360-Degree Circular Virtual Joystick */
+        .joystick-zone {
+            position: fixed;
+            left: 26px;
+            bottom: 26px;
+            width: 136px;
+            height: 136px;
+            border-radius: 50%;
+            z-index: 20;
+            touch-action: none;
+            background: radial-gradient(circle, rgba(15, 23, 42, 0.55) 0%, rgba(8, 14, 28, 0.88) 100%);
+            border: 2px solid rgba(34, 211, 238, 0.55);
+            box-shadow: 0 0 28px rgba(0, 0, 0, 0.65), inset 0 0 20px rgba(34, 211, 238, 0.16);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: grab;
+        }
+        .joystick-zone.active {
+            border-color: #22d3ee;
+            box-shadow: 0 0 34px rgba(34, 211, 238, 0.45), inset 0 0 24px rgba(34, 211, 238, 0.28);
+            cursor: grabbing;
+        }
+        .joystick-crosshair-h {
+            position: absolute;
+            width: 78%;
+            height: 1px;
+            background: rgba(56, 189, 248, 0.28);
+            pointer-events: none;
+        }
+        .joystick-crosshair-v {
+            position: absolute;
+            width: 1px;
+            height: 78%;
+            background: rgba(56, 189, 248, 0.28);
+            pointer-events: none;
+        }
+        .joystick-inner-ring {
+            position: absolute;
+            width: 82px;
+            height: 82px;
+            border-radius: 50%;
+            border: 1px dashed rgba(148, 163, 184, 0.35);
+            pointer-events: none;
+        }
+        .joystick-knob {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 32% 30%, #67e8f9 0%, #06b6d4 55%, #0284c7 100%);
+            border: 2.5px solid rgba(255, 255, 255, 0.92);
+            box-shadow: 0 4px 18px rgba(6, 182, 212, 0.8), inset 0 2px 6px rgba(255, 255, 255, 0.55);
+            pointer-events: none;
+            transform: translate3d(0px, 0px, 0px);
+            transition: transform 0.08s ease-out;
+        }
+        .joystick-zone.active .joystick-knob {
+            transition: none;
+        }
+
+        /* Bottom-Right Circular Boost Button */
+        .boost-btn {
+            position: fixed;
+            right: 26px;
+            bottom: 26px;
+            width: 112px;
+            height: 112px;
+            border-radius: 50%;
+            z-index: 20;
+            touch-action: none;
+            background: radial-gradient(circle at 30% 28%, #fde047 0%, #f59e0b 55%, #ea580c 100%);
+            box-shadow: 0 0 28px rgba(245, 158, 11, 0.65), inset 0 3px 8px rgba(255, 255, 255, 0.5);
+            border: 3px solid rgba(255, 255, 255, 0.88);
+            color: #ffffff;
+            font-weight: 900;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.08s ease, box-shadow 0.08s ease;
+        }
+        .boost-btn:active, .boost-btn.active {
+            transform: scale(0.92);
+            box-shadow: 0 0 44px rgba(251, 191, 36, 1), inset 0 2px 10px rgba(255, 255, 255, 0.7);
+        }
+
+        /* Bottom-Center Subtle Controls Hint */
+        .bottom-hint {
+            position: fixed;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 15;
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 11px;
+            color: #cbd5e1;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+
+        /* Portal QA Auto-Pause Overlay */
+        .pause-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 60;
+            background: rgba(4, 8, 18, 0.78);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            text-align: center;
+            padding: 24px;
+            cursor: pointer;
+        }
+        .pause-overlay.visible {
+            display: flex;
+        }
+        .pause-card {
+            border-radius: 22px;
+            padding: 24px 32px;
+            max-width: 420px;
+            border-color: rgba(34, 211, 238, 0.65);
+        }
+        .pause-title {
+            font-size: 22px;
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            color: #22d3ee;
+            margin-bottom: 6px;
+        }
+        .pause-sub {
+            font-size: 13px;
+            color: #cbd5e1;
+        }
+
+        /* Promotional 16:9 Thumbnail Preview Modal */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 70;
+            background: rgba(3, 7, 16, 0.84);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+        }
+        .modal-backdrop.visible {
+            display: flex;
+        }
+        .modal-card {
+            border-radius: 20px;
+            padding: 18px;
+            width: min(640px, 94vw);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .modal-title {
+            font-size: 15px;
+            font-weight: 800;
+            color: #38bdf8;
+        }
+        .modal-preview-wrap {
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid rgba(56, 189, 248, 0.45);
+            background: #060a13;
+        }
+        .modal-preview-wrap canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            border: 1px solid rgba(110, 231, 183, 0.6);
+            color: #ffffff;
+            padding: 9px 16px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 80;
+            padding: 9px 18px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #6ee7b7;
+            border-color: rgba(52, 211, 153, 0.65);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+        .toast.show {
+            opacity: 1;
+        }
+
+        @media (max-width: 720px) {
+            .bottom-hint {
+                display: none;
+            }
+            .lb-card {
+                width: 162px;
+            }
+            .minimap-shell {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Fullscreen 16:9 Game Canvas -->
+    <canvas id="game"></canvas>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hud-panel toast">Ready!</div>
+
+    <!-- Portal QA Auto-Pause Overlay -->
+    <div id="pauseOverlay" class="pause-overlay" role="dialog" aria-label="Game Paused">
+        <div class="hud-panel pause-card">
+            <div class="pause-title">PAUSED</div>
+            <div class="pause-sub">Tap anywhere or press Space to resume</div>
+        </div>
+    </div>
+
+    <!-- 16:9 Promotional Thumbnail Exporter Modal -->
+    <div id="thumbModal" class="modal-backdrop" role="dialog" aria-label="16:9 Thumbnail Exporter">
+        <div class="hud-panel modal-card">
+            <div class="modal-header">
+                <span class="modal-title">📷 16:9 Portal Thumbnail (1280×720 PNG)</span>
+                <button id="closeThumbBtn" class="hud-panel hud-btn" type="button">✕ Close</button>
+            </div>
+            <div class="modal-preview-wrap">
+                <canvas id="thumbCanvas" width="1280" height="720"></canvas>
+            </div>
+            <div class="modal-actions">
+                <button id="regenThumbBtn" class="hud-panel hud-btn" type="button">🔄 Refresh Shot</button>
+                <button id="downloadThumbBtn" class="btn-primary" type="button">⬇ Download 1280×720 PNG</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top-Left HUD: Profile, 5 Skins, Minimap & Active Power-Up Timers -->
+    <div class="top-left-hud">
+        <div class="profile-row">
+            <div class="hud-panel profile-card">
+                <div class="avatar-dot"></div>
+                <div class="profile-fields">
+                    <input id="nameInput" class="name-input" type="text" maxlength="16" value="Viper" placeholder="Enter your name" />
+                    <div class="stats-line">
+                        <span>Length: <strong id="lengthVal" class="len">22</strong></span>
+                        <span>Rank: <strong id="rankVal" class="rank">#1</strong></span>
+                    </div>
+                    <div id="skinBar" class="skin-bar" role="group" aria-label="Snake Skin Selector"></div>
+                </div>
+            </div>
+            <div class="hud-panel minimap-shell">
+                <canvas id="minimap" width="88" height="88"></canvas>
+            </div>
+        </div>
+        <div id="powerupList" class="powerup-list"></div>
+    </div>
+
+    <!-- Top-Right HUD: Bots Toggle, Audio Toggle, 16:9 Thumbnail Shot, Fullscreen & Live Leaderboard -->
+    <div class="top-right-hud">
+        <div class="action-bar">
+            <button id="botsBtn" class="hud-panel hud-btn" type="button">🤖 Bots: OFF</button>
+            <button id="audioBtn" class="hud-panel hud-btn" type="button">🔊 Sound: ON</button>
+            <button id="thumbBtn" class="hud-btn thumb-btn" type="button">📷 16:9 Thumbnail</button>
+            <button id="fsBtn" class="hud-panel hud-btn" type="button">⛶ Fullscreen</button>
+        </div>
+        <div class="hud-panel lb-card">
+            <div class="lb-title">
+                <span>🏆 Live Leaderboard</span>
+                <span style="font-size:10px; color:#94a3b8;">8400×8400</span>
+            </div>
+            <ul id="lbList" class="lb-list"></ul>
+        </div>
+    </div>
+
+    <!-- Bottom-Left 360-Degree Circular Virtual Joystick -->
+    <div id="joystickZone" class="joystick-zone" aria-label="360 Degree Steering Joystick">
+        <div class="joystick-crosshair-h"></div>
+        <div class="joystick-crosshair-v"></div>
+        <div class="joystick-inner-ring"></div>
+        <div id="joystickKnob" class="joystick-knob"></div>
+    </div>
+
+    <!-- Bottom-Center Subtle Controls Hint -->
+    <div class="hud-panel bottom-hint">
+        Drag joystick or move mouse to steer &nbsp;•&nbsp; Hold Boost / Space to dash
+    </div>
+
+    <!-- Bottom-Right Circular Boost Button -->
+    <button id="boostBtn" class="boost-btn" type="button" aria-label="Boost Speed">
+        <span style="font-size:28px; line-height:1;">⚡</span>
+        <span style="font-size:12px; letter-spacing:0.08em; margin-top:4px;">BOOST</span>
+    </button>
+
+    <script>
+    (() => {
+        // ============================================================
+        // 1. INCOGNITO-SAFE STORAGE & PORTAL SDK QA WRAPPER
+        // ============================================================
+        const memoryStore = new Map();
+        const safeStorage = {
+            get(key, fallback = null) {
+                try {
+                    const val = window.localStorage.getItem(key);
+                    return val !== null ? val : fallback;
+                } catch (e) {
+                    return memoryStore.has(key) ? memoryStore.get(key) : fallback;
+                }
+            },
+            set(key, value) {
+                memoryStore.set(key, String(value));
+                try {
+                    window.localStorage.setItem(key, String(value));
+                } catch (e) {}
+            }
+        };
+
+        // Safe PortalSDK wrapper supporting PokiSDK, CrazyGames SDK, or standalone mode
+        const PortalSDK = {
+            playing: false,
+            init() {
+                try {
+                    if (window.PokiSDK && typeof window.PokiSDK.init === "function") {
+                        window.PokiSDK.init().then(() => {
+                            if (typeof window.PokiSDK.gameLoadingFinished === "function") {
+                                window.PokiSDK.gameLoadingFinished();
+                            }
+                        }).catch(() => {});
+                    }
+                    if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game) {
+                        if (typeof window.CrazyGames.SDK.game.loadingStop === "function") {
+                            window.CrazyGames.SDK.game.loadingStop();
+                        }
+                    }
+                } catch (e) {}
+            },
+            gameplayStart() {
+                if (this.playing) return;
+                this.playing = true;
+                try {
+                    if (window.PokiSDK && typeof window.PokiSDK.gameplayStart === "function") {
+                        window.PokiSDK.gameplayStart();
+                    }
+                    if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game &&
+                        typeof window.CrazyGames.SDK.game.gameplayStart === "function") {
+                        window.CrazyGames.SDK.game.gameplayStart();
+                    }
+                } catch (e) {}
+            },
+            gameplayStop() {
+                if (!this.playing) return;
+                this.playing = false;
+                try {
+                    if (window.PokiSDK && typeof window.PokiSDK.gameplayStop === "function") {
+                        window.PokiSDK.gameplayStop();
+                    }
+                    if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game &&
+                        typeof window.CrazyGames.SDK.game.gameplayStop === "function") {
+                        window.CrazyGames.SDK.game.gameplayStop();
+                    }
+                } catch (e) {}
+            },
+            happyTime() {
+                try {
+                    if (window.PokiSDK && typeof window.PokiSDK.happyTime === "function") {
+                        window.PokiSDK.happyTime(0.6);
+                    }
+                    if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game &&
+                        typeof window.CrazyGames.SDK.game.happytime === "function") {
+                        window.CrazyGames.SDK.game.happytime();
+                    }
+                } catch (e) {}
+            }
+        };
+        window.PortalSDK = PortalSDK;
+        PortalSDK.init();
+
+        // ============================================================
+        // 2. ZERO-DEPENDENCY WEB AUDIO RETRO-NEON SYNTH ENGINE
+        // ============================================================
+        const SoundFX = {
+            ctx: null,
+            muted: safeStorage.get("neonSnakeMuted", "0") === "1",
+            pausedMuted: false,
+            lastEatTime: 0,
+            lastBoostTime: 0,
+            ensureContext() {
+                if (this.muted || this.pausedMuted) return null;
+                try {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return null;
+                        this.ctx = new AudioCtx();
+                    }
+                    if (this.ctx.state === "suspended") {
+                        this.ctx.resume().catch(() => {});
+                    }
+                    return this.ctx;
+                } catch (e) {
+                    return null;
+                }
+            },
+            playEat(isBonus = false) {
+                const now = performance.now();
+                if (now - this.lastEatTime < 45) return;
+                this.lastEatTime = now;
+                const ac = this.ensureContext();
+                if (!ac) return;
+                try {
+                    const t = ac.currentTime;
+                    const osc = ac.createOscillator();
+                    const gain = ac.createGain();
+                    osc.type = "sine";
+                    const baseFreq = isBonus ? 560 : 420 + Math.random() * 110;
+                    osc.frequency.setValueAtTime(baseFreq, t);
+                    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.45, t + 0.065);
+                    gain.gain.setValueAtTime(0.055, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+                    osc.connect(gain);
+                    gain.connect(ac.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.075);
+                } catch (e) {}
+            },
+            playPowerup() {
+                const ac = this.ensureContext();
+                if (!ac) return;
+                try {
+                    const t = ac.currentTime;
+                    const notes = [523.25, 659.25, 783.99, 1046.5];
+                    notes.forEach((freq, idx) => {
+                        const osc = ac.createOscillator();
+                        const gain = ac.createGain();
+                        osc.type = "triangle";
+                        const start = t + idx * 0.055;
+                        osc.frequency.setValueAtTime(freq, start);
+                        gain.gain.setValueAtTime(0.08, start);
+                        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
+                        osc.connect(gain);
+                        gain.connect(ac.destination);
+                        osc.start(start);
+                        osc.stop(start + 0.15);
+                    });
+                } catch (e) {}
+            },
+            playBoostTick() {
+                const now = performance.now();
+                if (now - this.lastBoostTime < 140) return;
+                this.lastBoostTime = now;
+                const ac = this.ensureContext();
+                if (!ac) return;
+                try {
+                    const t = ac.currentTime;
+                    const osc = ac.createOscillator();
+                    const gain = ac.createGain();
+                    osc.type = "sawtooth";
+                    osc.frequency.setValueAtTime(140, t);
+                    osc.frequency.exponentialRampToValueAtTime(210, t + 0.09);
+                    gain.gain.setValueAtTime(0.025, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+                    osc.connect(gain);
+                    gain.connect(ac.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.105);
+                } catch (e) {}
+            },
+            playEliminate() {
+                const ac = this.ensureContext();
+                if (!ac) return;
+                try {
+                    const t = ac.currentTime;
+                    const osc = ac.createOscillator();
+                    const gain = ac.createGain();
+                    osc.type = "sawtooth";
+                    osc.frequency.setValueAtTime(220, t);
+                    osc.frequency.exponentialRampToValueAtTime(52, t + 0.34);
+                    gain.gain.setValueAtTime(0.11, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+                    osc.connect(gain);
+                    gain.connect(ac.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.37);
+                } catch (e) {}
+            }
+        };
+
+        // ============================================================
+        // 3. CRITICAL CANVAS SIZING FIRST (BEFORE SPAWNING OR RAF)
+        // ============================================================
+        const canvas = document.getElementById("game");
+        const ctx = canvas.getContext("2d");
+        const miniCanvas = document.getElementById("minimap");
+        const miniCtx = miniCanvas.getContext("2d");
+
+        let viewW = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1280);
+        let viewH = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 720);
+
+        function ensureCanvasSize() {
+            const w = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1280);
+            const h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 720);
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const targetW = Math.floor(w * dpr);
+            const targetH = Math.floor(h * dpr);
+            if (canvas.width !== targetW || canvas.height !== targetH || viewW !== w || viewH !== h) {
+                viewW = w;
+                viewH = h;
+                canvas.width = targetW;
+                canvas.height = targetH;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+        }
+        window.addEventListener("resize", ensureCanvasSize);
+        ensureCanvasSize();
+
+        // ============================================================
+        // 4. ARENA CONSTANTS, SKINS & GAME ENTITIES
+        // ============================================================
+        const WORLD_SIZE = 8400;
+        const CENTER_X = WORLD_SIZE / 2; // 4200
+        const CENTER_Y = WORLD_SIZE / 2; // 4200
+
+        const INITIAL_SEGMENTS = 22;
+        const INITIAL_RADIUS = 14;
+        const SEGMENT_SPACING = 6.5;
+
+        const BASE_SPEED = 225;
+        const BOOST_SPEED = 395;
+        const HYPER_SPEED = 490;
+        const TURN_RATE = 6.8;
+
+        const AMBIENT_FOOD_COUNT = 780;
+        const FOOD_RESPAWN_MS = 30000; // Exact 30 seconds exact-spot respawn
+
+        const POWERUP_COUNT = 55;
+        const POWERUP_RESPAWN_MS = 30000; // 30 seconds respawn
+
+        const BOT_COUNT = 14;
+        let botsEnabled = false; // Default OFF; toggleable in top-right HUD
+
+        // Optional same-origin tab sync via BroadcastChannel (zero external URLs/tracking)
+        const peerId = Math.random().toString(36).substring(2, 10);
+        const remotePeers = new Map();
+        let roomChannel = null;
+        try {
+            if ("BroadcastChannel" in window) {
+                roomChannel = new BroadcastChannel("neon_snake_arena_v1");
+                roomChannel.onmessage = (ev) => {
+                    const msg = ev.data;
+                    if (!msg || msg.peerId === peerId) return;
+                    if (msg.type === "state") {
+                        remotePeers.set(msg.peerId, { ...msg, lastSeen: performance.now() });
+                    } else if (msg.type === "leave") {
+                        remotePeers.delete(msg.peerId);
+                    }
+                };
+                window.addEventListener("beforeunload", () => {
+                    try { roomChannel.postMessage({ type: "leave", peerId }); } catch (e) {}
+                });
+            }
+        } catch (e) {}
+
+        const FOOD_COLORS = [
+            "#22d3ee", "#10b981", "#fbbf24", "#f43f5e",
+            "#a855f7", "#38bdf8", "#fb7185", "#4ade80", "#f97316"
+        ];
+
+        const POWERUP_DEFS = {
+            magnet: { label: "Magnet",       icon: "🧲", color: "#38bdf8", bg: "rgba(14, 116, 144, 0.88)", duration: 12000 },
+            mega:   { label: "Mega Size",    icon: "🔥", color: "#fb923c", bg: "rgba(154, 52, 18, 0.88)",  duration: 10000 },
+            hyper:  { label: "Hyper Speed",  icon: "⚡", color: "#facc15", bg: "rgba(133, 77, 14, 0.88)",  duration: 9000 },
+            ghost:  { label: "Ghost Shield", icon: "🛡️", color: "#c084fc", bg: "rgba(88, 28, 135, 0.88)",  duration: 10000 },
+            frenzy: { label: "2X Frenzy",    icon: "✨", color: "#34d399", bg: "rgba(6, 95, 70, 0.88)",    duration: 12000 }
+        };
+        const POWERUP_KEYS = Object.keys(POWERUP_DEFS);
+
+        // 5 Selectable Snake Skins persisted safely via safeStorage
+        const SNAKE_SKINS = {
+            cyber: {
+                id: "cyber",
+                label: "Cyber Cyan",
+                primary: "#10b981",
+                secondary: "#22d3ee",
+                swatch: "linear-gradient(135deg, #10b981, #22d3ee)",
+                glow: "#22d3ee",
+                rainbow: false
+            },
+            solar: {
+                id: "solar",
+                label: "Solar Flare",
+                primary: "#f97316",
+                secondary: "#fde047",
+                swatch: "linear-gradient(135deg, #f97316, #fde047)",
+                glow: "#fbbf24",
+                rainbow: false
+            },
+            violet: {
+                id: "violet",
+                label: "Violet Pulse",
+                primary: "#9333ea",
+                secondary: "#f472b6",
+                swatch: "linear-gradient(135deg, #9333ea, #f472b6)",
+                glow: "#d8b4fe",
+                rainbow: false
+            },
+            emerald: {
+                id: "emerald",
+                label: "Emerald Matrix",
+                primary: "#059669",
+                secondary: "#4ade80",
+                swatch: "linear-gradient(135deg, #059669, #4ade80)",
+                glow: "#34d399",
+                rainbow: false
+            },
+            rainbow: {
+                id: "rainbow",
+                label: "Rainbow Wave",
+                primary: "#f43f5e",
+                secondary: "#38bdf8",
+                swatch: "conic-gradient(#f43f5e, #f59e0b, #10b981, #22d3ee, #a855f7, #f43f5e)",
+                glow: "#38bdf8",
+                rainbow: true
+            }
+        };
+        const SKIN_KEYS = Object.keys(SNAKE_SKINS);
+
+        const savedSkin = safeStorage.get("neonSnakeSkin", "cyber");
+        let currentSkinId = SNAKE_SKINS[savedSkin] ? savedSkin : "cyber";
+
+        function getSkinColors(skinId, segIndex = 0, now = 0) {
+            const skin = SNAKE_SKINS[skinId] || SNAKE_SKINS.cyber;
+            if (skin.rainbow) {
+                const hue = (now * 0.14 - segIndex * 14) % 360;
+                const primary = `hsl(${(hue + 360) % 360}, 92%, 56%)`;
+                const secondary = `hsl(${(hue + 40 + 360) % 360}, 95%, 68%)`;
+                return { primary, secondary, swatchColor: primary, glow: skin.glow };
+            }
+            return {
+                primary: skin.primary,
+                secondary: skin.secondary,
+                swatchColor: skin.primary,
+                glow: skin.glow
+            };
+        }
+
+        function applySkinUI() {
+            const avatarDot = document.querySelector(".avatar-dot");
+            const skin = SNAKE_SKINS[currentSkinId] || SNAKE_SKINS.cyber;
+            if (avatarDot) {
+                avatarDot.style.background = skin.swatch;
+                avatarDot.style.boxShadow = `0 0 12px ${skin.glow}`;
+            }
+            const bar = document.getElementById("skinBar");
+            if (!bar) return;
+            bar.querySelectorAll(".skin-btn").forEach((btn) => {
+                btn.classList.toggle("active", btn.dataset.skinId === currentSkinId);
+            });
+        }
+
+        function initSkinSelector() {
+            const bar = document.getElementById("skinBar");
+            if (!bar) return;
+            bar.innerHTML = "";
+            for (const key of SKIN_KEYS) {
+                const skin = SNAKE_SKINS[key];
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "skin-btn" + (key === currentSkinId ? " active" : "");
+                btn.dataset.skinId = key;
+                btn.title = skin.label;
+                btn.setAttribute("aria-label", skin.label);
+                btn.style.background = skin.swatch;
+                btn.addEventListener("click", () => {
+                    SoundFX.ensureContext();
+                    currentSkinId = key;
+                    safeStorage.set("neonSnakeSkin", key);
+                    applySkinUI();
+                    showToast(`Skin: ${skin.label}`);
+                });
+                bar.appendChild(btn);
+            }
+            applySkinUI();
+        }
+
+        const BOT_PROFILES = [
+            { name: "NeonFang",  primary: "#f43f5e", secondary: "#fb7185" },
+            { name: "CyberBoa",  primary: "#a855f7", secondary: "#d8b4fe" },
+            { name: "Solaris",   primary: "#f59e0b", secondary: "#fde047" },
+            { name: "Frostbite", primary: "#38bdf8", secondary: "#bae6fd" },
+            { name: "VenomX",    primary: "#ec4899", secondary: "#f9a8d4" },
+            { name: "Cobalt",    primary: "#6366f1", secondary: "#a5b4fc" },
+            { name: "Blaze",     primary: "#ea580c", secondary: "#fdba74" }
+        ];
+
+        // ============================================================
+        // 5. GAME STATE & IMMEDIATE CENTER SPAWN (4200, 4200)
+        // ============================================================
+        const foods = [];
+        const powerups = [];
+        const bots = [];
+        const particles = [];
+        let nextMilestone = 50;
+
+        const savedName = safeStorage.get("neonSnakeName", "Viper");
+        const nameInput = document.getElementById("nameInput");
+        nameInput.value = savedName || "Viper";
+
+        const player = {
+            name: nameInput.value || "Viper",
+            x: CENTER_X,
+            y: CENTER_Y,
+            angle: 0,
+            targetAngle: 0,
+            length: INITIAL_SEGMENTS,
+            radius: INITIAL_RADIUS,
+            segments: [],
+            boosting: false,
+            alive: true,
+            spawnShieldUntil: 0,
+            abilities: {
+                magnet: 0,
+                mega: 0,
+                hyper: 0,
+                ghost: 0,
+                frenzy: 0
+            }
+        };
+
+        // Camera locked directly onto (4200, 4200) from Frame 1
+        const cam = {
+            x: CENTER_X,
+            y: CENTER_Y,
+            zoom: 1
+        };
+
+        function computeSnakeRadius(snake, now) {
+            const extraSegments = Math.max(0, snake.length - INITIAL_SEGMENTS);
+            const baseR = INITIAL_RADIUS + Math.pow(extraSegments, 0.44) * 1.15;
+            const megaMult = (snake.abilities && snake.abilities.mega > now) ? 1.48 : 1.0;
+            return baseR * megaMult;
+        }
+
+        function spawnPlayerAtSafeSpot(isInitial = false) {
+            let sx = CENTER_X;
+            let sy = CENTER_Y;
+
+            if (!isInitial) {
+                for (let attempt = 0; attempt < 25; attempt++) {
+                    const candX = 450 + Math.random() * (WORLD_SIZE - 900);
+                    const candY = 450 + Math.random() * (WORLD_SIZE - 900);
+                    let safe = true;
+                    if (botsEnabled) {
+                        for (const b of bots) {
+                            if (b.alive && Math.hypot(b.x - candX, b.y - candY) < 420) {
+                                safe = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (safe) {
+                        sx = candX;
+                        sy = candY;
+                        break;
+                    }
+                }
+            }
+
+            player.x = sx;
+            player.y = sy;
+            player.angle = 0;
+            player.targetAngle = 0;
+            player.length = INITIAL_SEGMENTS;
+            player.radius = INITIAL_RADIUS;
+            player.boosting = false;
+            player.alive = true;
+            player.spawnShieldUntil = performance.now() + 3000;
+            player.abilities = { magnet: 0, mega: 0, hyper: 0, ghost: 0, frenzy: 0 };
+            nextMilestone = 50;
+
+            player.segments = [];
+            for (let i = 0; i < INITIAL_SEGMENTS; i++) {
+                player.segments.push({
+                    x: sx - i * SEGMENT_SPACING,
+                    y: sy
+                });
+            }
+
+            // Lock camera immediately onto player head so Frame 1 shows snake in exact center
+            cam.x = player.x;
+            cam.y = player.y;
+            cam.zoom = 1;
+        }
+
+        // ============================================================
+        // 6. 780 FOOD ORBS & EXACT 30-SECOND RESPAWN TIMER (setTimeout)
+        // ============================================================
+        function spawnAmbientFood(x, y, color, value, immediate = true) {
+            foods.push({
+                x,
+                y,
+                origX: x,
+                origY: y,
+                color,
+                value,
+                radius: value > 1 ? 7.6 : 5.3,
+                ambient: true,
+                pulseOffset: Math.random() * Math.PI * 2,
+                spawnAnim: immediate ? 1 : 0.05
+            });
+        }
+
+        function spawnDroppedFood(x, y, color, value = 2) {
+            const clampedX = Math.max(45, Math.min(WORLD_SIZE - 45, x));
+            const clampedY = Math.max(45, Math.min(WORLD_SIZE - 45, y));
+            foods.push({
+                x: clampedX,
+                y: clampedY,
+                origX: clampedX,
+                origY: clampedY,
+                color,
+                value,
+                radius: 8.0,
+                ambient: false,
+                pulseOffset: Math.random() * Math.PI * 2,
+                spawnAnim: 1
+            });
+        }
+
+        function scheduleExactFoodRespawn(origX, origY, color, value) {
+            setTimeout(() => {
+                spawnAmbientFood(origX, origY, color, value, false);
+            }, FOOD_RESPAWN_MS);
+        }
+
+        function spawnPowerUpAt(x, y, type, immediate = true) {
+            powerups.push({
+                x,
+                y,
+                origX: x,
+                origY: y,
+                type,
+                radius: 17,
+                spawnAnim: immediate ? 1 : 0.05
+            });
+        }
+
+        function schedulePowerUpRespawn(origX, origY, type) {
+            setTimeout(() => {
+                spawnPowerUpAt(origX, origY, type, false);
+            }, POWERUP_RESPAWN_MS);
+        }
+
+        function initArenaFoodsAndPowerups() {
+            foods.length = 0;
+            powerups.length = 0;
+
+            // Cluster 28 glowing food orbs right around (4200, 4200) so they are visible on Frame 1
+            for (let i = 0; i < 28; i++) {
+                const ang = (i / 28) * Math.PI * 2 + Math.random() * 0.18;
+                const dist = 85 + Math.random() * 340;
+                const fx = CENTER_X + Math.cos(ang) * dist;
+                const fy = CENTER_Y + Math.sin(ang) * dist;
+                const color = FOOD_COLORS[i % FOOD_COLORS.length];
+                spawnAmbientFood(fx, fy, color, i % 4 === 0 ? 2 : 1, true);
+            }
+
+            // Spawn remaining 752 orbs across the entire 8400x8400 arena (780 total)
+            for (let i = 28; i < AMBIENT_FOOD_COUNT; i++) {
+                const fx = 90 + Math.random() * (WORLD_SIZE - 180);
+                const fy = 90 + Math.random() * (WORLD_SIZE - 180);
+                const color = FOOD_COLORS[Math.floor(Math.random() * FOOD_COLORS.length)];
+                const value = Math.random() < 0.2 ? 2 : 1;
+                spawnAmbientFood(fx, fy, color, value, true);
+            }
+
+            // Spawn 2 power-ups near center and 53 across the 8400x8400 arena (55 total)
+            spawnPowerUpAt(CENTER_X + 230, CENTER_Y - 155, "magnet", true);
+            spawnPowerUpAt(CENTER_X - 230, CENTER_Y + 165, "frenzy", true);
+
+            for (let i = 2; i < POWERUP_COUNT; i++) {
+                const px = 140 + Math.random() * (WORLD_SIZE - 280);
+                const py = 140 + Math.random() * (WORLD_SIZE - 280);
+                const type = POWERUP_KEYS[i % POWERUP_KEYS.length];
+                spawnPowerUpAt(px, py, type, true);
+            }
+        }
+
+        // ============================================================
+        // 7. TOGGLEABLE PRACTICE BOTS
+        // ============================================================
+        function createBot(index) {
+            const prof = BOT_PROFILES[index % BOT_PROFILES.length];
+            let bx = 320 + Math.random() * (WORLD_SIZE - 640);
+            let by = 320 + Math.random() * (WORLD_SIZE - 640);
+            if (Math.hypot(bx - CENTER_X, by - CENTER_Y) < 550) {
+                bx = (bx + 850) % (WORLD_SIZE - 400) + 200;
+            }
+            const ang = Math.random() * Math.PI * 2;
+            const len = 24 + Math.floor(Math.random() * 26);
+            const segs = [];
+            for (let i = 0; i < len; i++) {
+                segs.push({
+                    x: bx - Math.cos(ang) * i * SEGMENT_SPACING,
+                    y: by - Math.sin(ang) * i * SEGMENT_SPACING
+                });
+            }
+            return {
+                name: prof.name,
+                primaryColor: prof.primary,
+                secondaryColor: prof.secondary,
+                x: bx,
+                y: by,
+                angle: ang,
+                targetAngle: ang,
+                length: len,
+                radius: INITIAL_RADIUS,
+                segments: segs,
+                boosting: false,
+                alive: true,
+                aiTimer: 0,
+                abilities: { magnet: 0, mega: 0, hyper: 0, ghost: 0, frenzy: 0 }
+            };
+        }
+
+        function initBots() {
+            bots.length = 0;
+            for (let i = 0; i < BOT_COUNT; i++) {
+                bots.push(createBot(i));
+            }
+        }
+
+        // ============================================================
+        // 8. 360° CIRCULAR VIRTUAL JOYSTICK, MULTI-TOUCH BOOST & INPUTS
+        // ============================================================
+        const joystickZone = document.getElementById("joystickZone");
+        const joystickKnob = document.getElementById("joystickKnob");
+        const boostBtn = document.getElementById("boostBtn");
+        const keysPressed = new Set();
+
+        let joystickActive = false;
+        let joystickPointerId = null;
+        let boostPointerId = null;
+        let isPaused = false;
+
+        function notifyUserGesture() {
+            SoundFX.ensureContext();
+            if (!isPaused) {
+                PortalSDK.gameplayStart();
+            }
+        }
+
+        function updateJoystickFromClientXY(clientX, clientY) {
+            const rect = joystickZone.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const dx = clientX - centerX;
+            const dy = clientY - centerY;
+            const dist = Math.hypot(dx, dy);
+            const maxTravel = (rect.width / 2) - 24;
+
+            const angle = Math.atan2(dy, dx);
+            const clampedDist = Math.min(dist, maxTravel);
+            const knobX = Math.cos(angle) * clampedDist;
+            const knobY = Math.sin(angle) * clampedDist;
+            joystickKnob.style.transform = `translate3d(${knobX.toFixed(1)}px, ${knobY.toFixed(1)}px, 0px)`;
+
+            if (dist > 6 && player.alive) {
+                player.targetAngle = angle;
+            }
+        }
+
+        function releaseJoystick() {
+            joystickActive = false;
+            joystickPointerId = null;
+            joystickZone.classList.remove("active");
+            joystickKnob.style.transform = "translate3d(0px, 0px, 0px)";
+        }
+
+        joystickZone.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            notifyUserGesture();
+            if (joystickPointerId !== null) return;
+            joystickActive = true;
+            joystickPointerId = e.pointerId;
+            joystickZone.classList.add("active");
+            try { joystickZone.setPointerCapture(e.pointerId); } catch (err) {}
+            updateJoystickFromClientXY(e.clientX, e.clientY);
+        });
+
+        joystickZone.addEventListener("pointermove", (e) => {
+            if (!joystickActive || e.pointerId !== joystickPointerId) return;
+            e.preventDefault();
+            e.stopPropagation();
+            updateJoystickFromClientXY(e.clientX, e.clientY);
+        });
+
+        joystickZone.addEventListener("pointerup", (e) => {
+            if (e.pointerId === joystickPointerId) releaseJoystick();
+        });
+
+        joystickZone.addEventListener("pointercancel", (e) => {
+            if (e.pointerId === joystickPointerId) releaseJoystick();
+        });
+
+        // Desktop Mouse Aiming & Click-to-Boost on Canvas
+        canvas.addEventListener("pointermove", (e) => {
+            if (joystickActive || e.pointerType !== "mouse" || !player.alive || isPaused) return;
+            const dx = e.clientX - viewW / 2;
+            const dy = e.clientY - viewH / 2;
+            if (dx * dx + dy * dy > 100) {
+                player.targetAngle = Math.atan2(dy, dx);
+            }
+        });
+
+        canvas.addEventListener("pointerdown", (e) => {
+            notifyUserGesture();
+            if (e.pointerType === "mouse" && e.button === 0 && !isPaused) {
+                player.boosting = true;
+                boostBtn.classList.add("active");
+            }
+        });
+
+        window.addEventListener("pointerup", (e) => {
+            if (e.pointerType === "mouse" && boostPointerId === null) {
+                player.boosting = false;
+                boostBtn.classList.remove("active");
+            }
+        });
+
+        // Multi-Touch Independent Boost Button (Right Thumb)
+        boostBtn.addEventListener("pointerdown", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            notifyUserGesture();
+            if (boostPointerId !== null) return;
+            boostPointerId = e.pointerId;
+            player.boosting = true;
+            boostBtn.classList.add("active");
+            try { boostBtn.setPointerCapture(e.pointerId); } catch (err) {}
+        });
+
+        boostBtn.addEventListener("pointerup", (e) => {
+            if (e.pointerId === boostPointerId) {
+                boostPointerId = null;
+                player.boosting = false;
+                boostBtn.classList.remove("active");
+            }
+        });
+
+        boostBtn.addEventListener("pointercancel", (e) => {
+            if (e.pointerId === boostPointerId) {
+                boostPointerId = null;
+                player.boosting = false;
+                boostBtn.classList.remove("active");
+            }
+        });
+
+        // Keyboard Arrows / WASD + Spacebar Support
+        window.addEventListener("keydown", (e) => {
+            if (document.activeElement === nameInput) return;
+            if (isPaused && (e.code === "Space" || e.code === "Enter")) {
+                setGamePaused(false);
+                return;
+            }
+            notifyUserGesture();
+            keysPressed.add(e.code);
+            if (e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+                player.boosting = true;
+                boostBtn.classList.add("active");
+            }
+        });
+
+        window.addEventListener("keyup", (e) => {
+            keysPressed.delete(e.code);
+            if (e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+                if (boostPointerId === null) {
+                    player.boosting = false;
+                    boostBtn.classList.remove("active");
+                }
+            }
+        });
+
+        // Name Input
+        nameInput.addEventListener("input", () => {
+            const clean = nameInput.value.trim();
+            player.name = clean || "Viper";
+            safeStorage.set("neonSnakeName", player.name);
+        });
+
+        // Toast Helper
+        let toastTimeout = null;
+        function showToast(text) {
+            const el = document.getElementById("toast");
+            el.textContent = text;
+            el.classList.add("show");
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => el.classList.remove("show"), 2600);
+        }
+
+        // Bots Toggle Button
+        const botsBtn = document.getElementById("botsBtn");
+        botsBtn.addEventListener("click", () => {
+            notifyUserGesture();
+            botsEnabled = !botsEnabled;
+            botsBtn.textContent = botsEnabled ? "🤖 Bots: ON" : "🤖 Bots: OFF";
+            showToast(botsEnabled ? "Practice Bots ON" : "Practice Bots OFF");
+        });
+
+        // Audio Mute/Unmute Toggle Button
+        const audioBtn = document.getElementById("audioBtn");
+        function updateAudioBtnUI() {
+            audioBtn.textContent = SoundFX.muted ? "🔇 Sound: OFF" : "🔊 Sound: ON";
+        }
+        updateAudioBtnUI();
+        audioBtn.addEventListener("click", () => {
+            SoundFX.muted = !SoundFX.muted;
+            safeStorage.set("neonSnakeMuted", SoundFX.muted ? "1" : "0");
+            updateAudioBtnUI();
+            if (!SoundFX.muted) {
+                SoundFX.ensureContext();
+                SoundFX.playEat(true);
+            }
+            showToast(SoundFX.muted ? "Sound Muted" : "Sound Enabled");
+        });
+
+        // Fullscreen Toggle Button
+        document.getElementById("fsBtn").addEventListener("click", () => {
+            notifyUserGesture();
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen?.().catch(() => {});
+            } else {
+                document.exitFullscreen?.().catch(() => {});
+            }
+        });
+
+        // ============================================================
+        // 9. PORTAL QA TAB-VISIBILITY AUTO-PAUSE & RESUME
+        // ============================================================
+        const pauseOverlay = document.getElementById("pauseOverlay");
+
+        function setGamePaused(paused) {
+            if (isPaused === paused) return;
+            isPaused = paused;
+            SoundFX.pausedMuted = paused;
+            if (paused) {
+                player.boosting = false;
+                boostBtn.classList.remove("active");
+                releaseJoystick();
+                pauseOverlay.classList.add("visible");
+                PortalSDK.gameplayStop();
+            } else {
+                pauseOverlay.classList.remove("visible");
+                lastTime = performance.now();
+                SoundFX.ensureContext();
+                PortalSDK.gameplayStart();
+            }
+        }
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) {
+                setGamePaused(true);
+            }
+        });
+
+        window.addEventListener("blur", () => {
+            const thumbModal = document.getElementById("thumbModal");
+            if (!thumbModal.classList.contains("visible")) {
+                setGamePaused(true);
+            }
+        });
+
+        pauseOverlay.addEventListener("click", () => {
+            setGamePaused(false);
+        });
+
+        // ============================================================
+        // 10. 16:9 PROMOTIONAL THUMBNAIL GENERATOR (1280x720 PNG)
+        // ============================================================
+        const thumbModal = document.getElementById("thumbModal");
+        const thumbCanvas = document.getElementById("thumbCanvas");
+        const thumbCtx = thumbCanvas.getContext("2d");
+
+        function renderPromoThumbnail() {
+            const W = 1280;
+            const H = 720;
+            thumbCtx.clearRect(0, 0, W, H);
+
+            // Deep cosmic radial background
+            const bgGrad = thumbCtx.createRadialGradient(W * 0.5, H * 0.5, 60, W * 0.5, H * 0.5, W * 0.75);
+            bgGrad.addColorStop(0, "#0f172a");
+            bgGrad.addColorStop(0.6, "#060a13");
+            bgGrad.addColorStop(1, "#02040a");
+            thumbCtx.fillStyle = bgGrad;
+            thumbCtx.fillRect(0, 0, W, H);
+
+            // Neon Arena Grid
+            thumbCtx.strokeStyle = "rgba(34, 211, 238, 0.14)";
+            thumbCtx.lineWidth = 2;
+            const step = 64;
+            for (let x = 0; x <= W; x += step) {
+                thumbCtx.beginPath();
+                thumbCtx.moveTo(x, 0);
+                thumbCtx.lineTo(x, H);
+                thumbCtx.stroke();
+            }
+            for (let y = 0; y <= H; y += step) {
+                thumbCtx.beginPath();
+                thumbCtx.moveTo(0, y);
+                thumbCtx.lineTo(W, y);
+                thumbCtx.stroke();
+            }
+
+            // Glowing Food Orbs & Power-Up Badges across the 16:9 scene
+            const demoOrbs = [
+                { x: 180, y: 150, r: 14, c: "#fbbf24" },
+                { x: 310, y: 560, r: 18, c: "#f43f5e" },
+                { x: 980, y: 140, r: 16, c: "#10b981" },
+                { x: 1110, y: 520, r: 20, c: "#a855f7" },
+                { x: 640, y: 110, r: 13, c: "#38bdf8" },
+                { x: 870, y: 600, r: 15, c: "#fb923c" },
+                { x: 140, y: 410, r: 12, c: "#22d3ee" },
+                { x: 1150, y: 270, r: 14, c: "#4ade80" }
+            ];
+            for (const orb of demoOrbs) {
+                thumbCtx.fillStyle = orb.c + "44";
+                thumbCtx.beginPath();
+                thumbCtx.arc(orb.x, orb.y, orb.r * 2.1, 0, Math.PI * 2);
+                thumbCtx.fill();
+
+                thumbCtx.fillStyle = orb.c;
+                thumbCtx.beginPath();
+                thumbCtx.arc(orb.x, orb.y, orb.r, 0, Math.PI * 2);
+                thumbCtx.fill();
+            }
+
+            // Hero Curved Neon Snake sweeping across the 16:9 frame using player's active skin
+            const totalSegs = 46;
+            const segs = [];
+            for (let i = 0; i < totalSegs; i++) {
+                const t = i / (totalSegs - 1);
+                const sx = 860 - t * 680;
+                const sy = 440 + Math.sin(t * Math.PI * 2.1) * 145 - t * 60;
+                segs.push({ x: sx, y: sy });
+            }
+
+            for (let i = totalSegs - 1; i >= 0; i--) {
+                const seg = segs[i];
+                const t = i / totalSegs;
+                const r = 34 * (1 - t * 0.42);
+                const pal = getSkinColors(currentSkinId, i, performance.now());
+
+                thumbCtx.fillStyle = pal.glow + "33";
+                thumbCtx.beginPath();
+                thumbCtx.arc(seg.x, seg.y, r * 1.45, 0, Math.PI * 2);
+                thumbCtx.fill();
+
+                thumbCtx.fillStyle = (Math.floor(i / 2) % 2 === 0) ? pal.primary : pal.secondary;
+                thumbCtx.beginPath();
+                thumbCtx.arc(seg.x, seg.y, r, 0, Math.PI * 2);
+                thumbCtx.fill();
+
+                thumbCtx.fillStyle = "rgba(255, 255, 255, 0.22)";
+                thumbCtx.beginPath();
+                thumbCtx.arc(seg.x, seg.y - r * 0.25, r * 0.52, 0, Math.PI * 2);
+                thumbCtx.fill();
+            }
+
+            // Hero Snake Head, Tongue & Eyes
+            const head = segs[0];
+            const neck = segs[1];
+            const headAng = Math.atan2(head.y - neck.y, head.x - neck.x);
+            const headR = 35;
+
+            thumbCtx.strokeStyle = "#f43f5e";
+            thumbCtx.lineWidth = 5;
+            thumbCtx.lineCap = "round";
+            const tx = head.x + Math.cos(headAng) * (headR + 26);
+            const ty = head.y + Math.sin(headAng) * (headR + 26);
+            thumbCtx.beginPath();
+            thumbCtx.moveTo(head.x + Math.cos(headAng) * (headR * 0.8), head.y + Math.sin(headAng) * (headR * 0.8));
+            thumbCtx.lineTo(tx, ty);
+            thumbCtx.lineTo(tx + Math.cos(headAng + 0.55) * 12, ty + Math.sin(headAng + 0.55) * 12);
+            thumbCtx.moveTo(tx, ty);
+            thumbCtx.lineTo(tx + Math.cos(headAng - 0.55) * 12, ty + Math.sin(headAng - 0.55) * 12);
+            thumbCtx.stroke();
+
+            const perp = headAng + Math.PI / 2;
+            for (const side of [-1, 1]) {
+                const ex = head.x + Math.cos(headAng) * 15 + Math.cos(perp) * 16 * side;
+                const ey = head.y + Math.sin(headAng) * 15 + Math.sin(perp) * 16 * side;
+                thumbCtx.fillStyle = "#ffffff";
+                thumbCtx.beginPath();
+                thumbCtx.arc(ex, ey, 10, 0, Math.PI * 2);
+                thumbCtx.fill();
+
+                thumbCtx.fillStyle = "#060a13";
+                thumbCtx.beginPath();
+                thumbCtx.arc(ex + Math.cos(headAng) * 3.5, ey + Math.sin(headAng) * 3.5, 5.5, 0, Math.PI * 2);
+                thumbCtx.fill();
+            }
+
+            // Bold Game Title Banner (Top-Center)
+            thumbCtx.save();
+            thumbCtx.textAlign = "center";
+            thumbCtx.shadowColor = "rgba(34, 211, 238, 0.85)";
+            thumbCtx.shadowBlur = 28;
+            thumbCtx.font = "900 74px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
+            thumbCtx.fillStyle = "#ffffff";
+            thumbCtx.fillText("NEON SNAKE ARENA", W / 2, 195);
+
+            thumbCtx.shadowBlur = 0;
+            thumbCtx.font = "800 24px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
+            thumbCtx.fillStyle = "#38bdf8";
+            thumbCtx.fillText("8400×8400 ARENA  •  5 POWER-UPS  •  UNLIMITED GROWTH", W / 2, 240);
+            thumbCtx.restore();
+
+            // Subtle Neon Border Frame
+            thumbCtx.strokeStyle = "rgba(34, 211, 238, 0.65)";
+            thumbCtx.lineWidth = 8;
+            thumbCtx.strokeRect(4, 4, W - 8, H - 8);
+        }
+
+        document.getElementById("thumbBtn").addEventListener("click", () => {
+            notifyUserGesture();
+            renderPromoThumbnail();
+            thumbModal.classList.add("visible");
+        });
+
+        document.getElementById("closeThumbBtn").addEventListener("click", () => {
+            thumbModal.classList.remove("visible");
+            lastTime = performance.now();
+        });
+
+        document.getElementById("regenThumbBtn").addEventListener("click", () => {
+            renderPromoThumbnail();
+            showToast("16:9 Thumbnail Refreshed!");
+        });
+
+        document.getElementById("downloadThumbBtn").addEventListener("click", () => {
+            try {
+                const link = document.createElement("a");
+                link.download = "neon-snake-arena-1280x720.png";
+                link.href = thumbCanvas.toDataURL("image/png");
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                showToast("Downloaded 1280×720 PNG Thumbnail!");
+            } catch (e) {
+                showToast("Thumbnail ready in preview!");
+            }
+        });
+
+        // ============================================================
+        // 11. PHYSICS, COLLISIONS & MOVEMENT SIMULATION
+        // ============================================================
+        function normalizeAngle(a) {
+            while (a > Math.PI) a -= Math.PI * 2;
+            while (a < -Math.PI) a += Math.PI * 2;
+            return a;
+        }
+
+        function steerTowards(current, target, maxDelta) {
+            const diff = normalizeAngle(target - current);
+            if (Math.abs(diff) <= maxDelta) return target;
+            return normalizeAngle(current + Math.sign(diff) * maxDelta);
+        }
+
+        function addBurstParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const spd = 45 + Math.random() * 145;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(a) * spd,
+                    vy: Math.sin(a) * spd,
+                    life: 0.35 + Math.random() * 0.25,
+                    maxLife: 0.6,
+                    color,
+                    size: 2.5 + Math.random() * 3
+                });
+            }
+        }
+
+        function eliminateSnake(snake, primaryColor) {
+            if (!snake.alive) return;
+            snake.alive = false;
+
+            const step = Math.max(1, Math.floor(snake.segments.length / 48));
+            for (let i = 0; i < snake.segments.length; i += step) {
+                const seg = snake.segments[i];
+                const jitterX = (Math.random() - 0.5) * 20;
+                const jitterY = (Math.random() - 0.5) * 20;
+                spawnDroppedFood(seg.x + jitterX, seg.y + jitterY, primaryColor, 3);
+            }
+            addBurstParticles(snake.x, snake.y, primaryColor, 26);
+
+            if (snake === player) {
+                SoundFX.playEliminate();
+                PortalSDK.gameplayStop();
+                showToast("💥 Eliminated! Respawning at safe spot...");
+                spawnPlayerAtSafeSpot(false);
+                PortalSDK.gameplayStart();
+            } else {
+                SoundFX.playPowerup();
+                PortalSDK.happyTime();
+            }
+        }
+
+        function moveSnakeBody(snake, dt, now, isPlayer) {
+            if (!snake.alive) return;
+
+            if (isPlayer) {
+                let kx = 0, ky = 0;
+                if (keysPressed.has("ArrowLeft") || keysPressed.has("KeyA")) kx -= 1;
+                if (keysPressed.has("ArrowRight") || keysPressed.has("KeyD")) kx += 1;
+                if (keysPressed.has("ArrowUp") || keysPressed.has("KeyW")) ky -= 1;
+                if (keysPressed.has("ArrowDown") || keysPressed.has("KeyS")) ky += 1;
+                if (kx !== 0 || ky !== 0) {
+                    snake.targetAngle = Math.atan2(ky, kx);
+                }
+            }
+
+            snake.angle = steerTowards(snake.angle, snake.targetAngle, TURN_RATE * dt);
+
+            const hasHyper = snake.abilities && snake.abilities.hyper > now;
+            const canBoost = snake.boosting && (hasHyper || snake.length > INITIAL_SEGMENTS + 2);
+            const speed = hasHyper ? HYPER_SPEED : (canBoost ? BOOST_SPEED : BASE_SPEED);
+
+            if (canBoost && !hasHyper && isPlayer) {
+                SoundFX.playBoostTick();
+                snake.length = Math.max(INITIAL_SEGMENTS, snake.length - dt * 2.1);
+                if (Math.random() < 0.35) {
+                    const tail = snake.segments[snake.segments.length - 1] || { x: snake.x, y: snake.y };
+                    addBurstParticles(tail.x, tail.y, "#fbbf24", 1);
+                }
+            } else if (hasHyper && Math.random() < 0.45) {
+                const tail = snake.segments[snake.segments.length - 1] || { x: snake.x, y: snake.y };
+                addBurstParticles(tail.x, tail.y, "#facc15", 1);
+            }
+
+            snake.x += Math.cos(snake.angle) * speed * dt;
+            snake.y += Math.sin(snake.angle) * speed * dt;
+
+            // Soft inward bounce at 8400x8400 arena walls
+            const margin = 65;
+            if (snake.x < margin) {
+                snake.x = margin;
+                snake.targetAngle = 0;
+            } else if (snake.x > WORLD_SIZE - margin) {
+                snake.x = WORLD_SIZE - margin;
+                snake.targetAngle = Math.PI;
+            }
+            if (snake.y < margin) {
+                snake.y = margin;
+                snake.targetAngle = Math.PI / 2;
+            } else if (snake.y > WORLD_SIZE - margin) {
+                snake.y = WORLD_SIZE - margin;
+                snake.targetAngle = -Math.PI / 2;
+            }
+
+            // Unlimited growth radius & segment chain
+            snake.radius = computeSnakeRadius(snake, now);
+            const targetSegCount = Math.max(INITIAL_SEGMENTS, Math.floor(snake.length));
+            if (snake.segments.length === 0) {
+                snake.segments.push({ x: snake.x, y: snake.y });
+            } else {
+                snake.segments[0].x = snake.x;
+                snake.segments[0].y = snake.y;
+            }
+
+            const spacing = Math.max(SEGMENT_SPACING, snake.radius * 0.42);
+            for (let i = 1; i < targetSegCount; i++) {
+                if (!snake.segments[i]) {
+                    const prev = snake.segments[i - 1];
+                    snake.segments.push({ x: prev.x, y: prev.y });
+                }
+                const prev = snake.segments[i - 1];
+                const curr = snake.segments[i];
+                const dx = prev.x - curr.x;
+                const dy = prev.y - curr.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist > spacing) {
+                    const ang = Math.atan2(dy, dx);
+                    curr.x = prev.x - Math.cos(ang) * spacing;
+                    curr.y = prev.y - Math.sin(ang) * spacing;
+                }
+            }
+            if (snake.segments.length > targetSegCount) {
+                snake.segments.length = targetSegCount;
+            }
+
+            // Eat Food Orbs (with Magnet attraction if active)
+            const hasMagnet = snake.abilities && snake.abilities.magnet > now;
+            const hasFrenzy = snake.abilities && snake.abilities.frenzy > now;
+            const eatRadius = snake.radius + 14;
+            const magnetRadius = hasMagnet ? snake.radius + 240 : 0;
+
+            for (let i = foods.length - 1; i >= 0; i--) {
+                const f = foods[i];
+                if (f.spawnAnim < 1) {
+                    f.spawnAnim = Math.min(1, f.spawnAnim + dt * 3.5);
+                }
+
+                const dx = snake.x - f.x;
+                const dy = snake.y - f.y;
+                const distSq = dx * dx + dy * dy;
+
+                if (hasMagnet && distSq < magnetRadius * magnetRadius && distSq > 1) {
+                    const d = Math.sqrt(distSq);
+                    f.x += (dx / d) * 500 * dt;
+                    f.y += (dy / d) * 500 * dt;
+                }
+
+                if (distSq <= (eatRadius + f.radius) * (eatRadius + f.radius)) {
+                    const gain = f.value * (hasFrenzy ? 2 : 1) * 0.7;
+                    snake.length += gain;
+
+                    if (isPlayer) {
+                        SoundFX.playEat(f.value > 1);
+                        if (snake.length >= nextMilestone) {
+                            PortalSDK.happyTime();
+                            showToast(`🎉 Milestone Reached: Length ${nextMilestone}!`);
+                            nextMilestone += 50;
+                        }
+                    }
+
+                    // Schedule exact 30-second (30,000 ms) respawn at exact (origX, origY)
+                    if (f.ambient) {
+                        scheduleExactFoodRespawn(f.origX, f.origY, f.color, f.value);
+                    }
+                    foods.splice(i, 1);
+                }
+            }
+
+            // Collect Power-Up Abilities (5 types, respawning after 30s)
+            for (let i = powerups.length - 1; i >= 0; i--) {
+                const p = powerups[i];
+                if (p.spawnAnim < 1) {
+                    p.spawnAnim = Math.min(1, p.spawnAnim + dt * 3);
+                }
+                const dx = snake.x - p.x;
+                const dy = snake.y - p.y;
+                const hitR = snake.radius + p.radius + 6;
+                if (dx * dx + dy * dy <= hitR * hitR) {
+                    const def = POWERUP_DEFS[p.type];
+                    snake.abilities[p.type] = now + def.duration;
+                    addBurstParticles(p.x, p.y, def.color, 18);
+                    if (isPlayer) {
+                        SoundFX.playPowerup();
+                        PortalSDK.happyTime();
+                        showToast(`${def.icon} ${def.label} Activated!`);
+                    }
+                    schedulePowerUpRespawn(p.origX, p.origY, p.type);
+                    powerups.splice(i, 1);
+                }
+            }
+        }
+
+        function updateBots(dt, now) {
+            if (!botsEnabled) return;
+
+            for (let bIdx = 0; bIdx < bots.length; bIdx++) {
+                const bot = bots[bIdx];
+                if (!bot.alive) {
+                    bots[bIdx] = createBot(bIdx);
+                    continue;
+                }
+
+                bot.aiTimer -= dt;
+                if (bot.aiTimer <= 0) {
+                    bot.aiTimer = 0.25 + Math.random() * 0.35;
+                    let bestTarget = null;
+                    let bestDistSq = 560 * 560;
+                    for (let i = 0; i < foods.length; i += 3) {
+                        const f = foods[i];
+                        const dSq = (f.x - bot.x) ** 2 + (f.y - bot.y) ** 2;
+                        if (dSq < bestDistSq) {
+                            bestDistSq = dSq;
+                            bestTarget = f;
+                        }
+                    }
+                    if (bestTarget) {
+                        bot.targetAngle = Math.atan2(bestTarget.y - bot.y, bestTarget.x - bot.x);
+                    } else {
+                        bot.targetAngle += (Math.random() - 0.5) * 1.4;
+                    }
+
+                    if (player.alive) {
+                        for (let s = 3; s < player.segments.length; s += 2) {
+                            const seg = player.segments[s];
+                            const d = Math.hypot(seg.x - bot.x, seg.y - bot.y);
+                            if (d < player.radius + bot.radius + 95) {
+                                bot.targetAngle = Math.atan2(bot.y - seg.y, bot.x - seg.x);
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                moveSnakeBody(bot, dt, now, false);
+            }
+        }
+
+        // Standard Slither Head-to-Body Collision Rules
+        function resolveSlitherCollisions(now) {
+            const playerSkin = getSkinColors(currentSkinId, 0, now);
+            const activeSnakes = [];
+            if (player.alive) {
+                activeSnakes.push({ ref: player, isPlayer: true, color: playerSkin.primary });
+            }
+            if (botsEnabled) {
+                for (const b of bots) {
+                    if (b.alive) {
+                        activeSnakes.push({ ref: b, isPlayer: false, color: b.primaryColor });
+                    }
+                }
+            }
+            for (const peer of remotePeers.values()) {
+                if (now - peer.lastSeen < 2500 && peer.segments && peer.segments.length > 0) {
+                    const pSkin = getSkinColors(peer.skinId || "cyber", 0, now);
+                    activeSnakes.push({
+                        ref: {
+                            x: peer.x,
+                            y: peer.y,
+                            radius: peer.radius || INITIAL_RADIUS,
+                            segments: peer.segments,
+                            alive: true,
+                            abilities: peer.abilities || {}
+                        },
+                        isPlayer: false,
+                        isRemote: true,
+                        color: pSkin.primary
+                    });
+                }
+            }
+
+            for (let i = 0; i < activeSnakes.length; i++) {
+                const attackerObj = activeSnakes[i];
+                if (attackerObj.isRemote) continue;
+                const attacker = attackerObj.ref;
+                if (!attacker.alive) continue;
+
+                if (attacker.abilities && attacker.abilities.ghost > now) continue;
+                if (attackerObj.isPlayer && attacker.spawnShieldUntil > now) continue;
+
+                for (let j = 0; j < activeSnakes.length; j++) {
+                    if (i === j) continue;
+                    const defender = activeSnakes[j].ref;
+                    if (!defender.alive) continue;
+
+                    for (let s = 3; s < defender.segments.length; s++) {
+                        const seg = defender.segments[s];
+                        const dx = attacker.x - seg.x;
+                        const dy = attacker.y - seg.y;
+                        const hitDist = (attacker.radius * 0.78) + (defender.radius * 0.82);
+                        if (dx * dx + dy * dy < hitDist * hitDist) {
+                            eliminateSnake(attacker, attackerObj.color);
+                            break;
+                        }
+                    }
+                    if (!attacker.alive) break;
+                }
+            }
+        }
+
+        function updateParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vx *= 0.94;
+                p.vy *= 0.94;
+                p.life -= dt;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        // ============================================================
+        // 12. RENDERING ENGINE (GRID MAT, FOOD, POWERUPS, SNAKES, HUD)
+        // ============================================================
+        function drawArenaFloorAndWalls(camX, camY, zoom) {
+            const halfW = (viewW / 2) / zoom;
+            const halfH = (viewH / 2) / zoom;
+            const left = Math.max(0, camX - halfW - 160);
+            const right = Math.min(WORLD_SIZE, camX + halfW + 160);
+            const top = Math.max(0, camY - halfH - 160);
+            const bottom = Math.min(WORLD_SIZE, camY + halfH + 160);
+
+            ctx.fillStyle = "#080d19";
+            ctx.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+            const minorStep = 80;
+            const startX = Math.floor(left / minorStep) * minorStep;
+            const startY = Math.floor(top / minorStep) * minorStep;
+
+            ctx.fillStyle = "rgba(30, 41, 59, 0.24)";
+            for (let gx = startX; gx <= right; gx += minorStep) {
+                for (let gy = startY; gy <= bottom; gy += minorStep) {
+                    if (((gx / minorStep) + (gy / minorStep)) % 2 === 0) {
+                        ctx.fillRect(gx, gy, minorStep, minorStep);
+                    }
+                }
+            }
+
+            ctx.strokeStyle = "rgba(56, 189, 248, 0.1)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let gx = startX; gx <= right; gx += minorStep) {
+                ctx.moveTo(gx, top);
+                ctx.lineTo(gx, bottom);
+            }
+            for (let gy = startY; gy <= bottom; gy += minorStep) {
+                ctx.moveTo(left, gy);
+                ctx.lineTo(right, gy);
+            }
+            ctx.stroke();
+
+            const majorStep = 400;
+            const mStartX = Math.floor(left / majorStep) * majorStep;
+            const mStartY = Math.floor(top / majorStep) * majorStep;
+            ctx.strokeStyle = "rgba(34, 211, 238, 0.2)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let gx = mStartX; gx <= right; gx += majorStep) {
+                ctx.moveTo(gx, top);
+                ctx.lineTo(gx, bottom);
+            }
+            for (let gy = mStartY; gy <= bottom; gy += majorStep) {
+                ctx.moveTo(left, gy);
+                ctx.lineTo(right, gy);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = "rgba(56, 189, 248, 0.36)";
+            for (let gx = mStartX; gx <= right; gx += majorStep) {
+                for (let gy = mStartY; gy <= bottom; gy += majorStep) {
+                    ctx.beginPath();
+                    ctx.arc(gx, gy, 3.2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // Center Arena Emblem at (4200, 4200)
+            if (Math.hypot(camX - CENTER_X, camY - CENTER_Y) < halfW + 500) {
+                ctx.save();
+                ctx.strokeStyle = "rgba(16, 185, 129, 0.22)";
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(CENTER_X, CENTER_Y, 260, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(CENTER_X, CENTER_Y, 110, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Glowing Boundary Wall at 0 and 8400
+            ctx.save();
+            ctx.strokeStyle = "#f43f5e";
+            ctx.lineWidth = 14;
+            ctx.strokeRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+            ctx.strokeStyle = "#fbbf24";
+            ctx.lineWidth = 4;
+            ctx.strokeRect(7, 7, WORLD_SIZE - 14, WORLD_SIZE - 14);
+            ctx.restore();
+        }
+
+        function drawFoodsAndPowerups(now, camX, camY, zoom) {
+            const halfW = (viewW / 2) / zoom + 80;
+            const halfH = (viewH / 2) / zoom + 80;
+            const hasMagnet = player.alive && player.abilities && player.abilities.magnet > now;
+            const magnetR = player.radius + 240;
+
+            for (let i = 0; i < foods.length; i++) {
+                const f = foods[i];
+                if (Math.abs(f.x - camX) > halfW || Math.abs(f.y - camY) > halfH) continue;
+
+                const pulse = 1 + Math.sin(now * 0.006 + f.pulseOffset) * 0.16;
+                const r = f.radius * pulse * f.spawnAnim;
+
+                if (hasMagnet) {
+                    const d = Math.hypot(player.x - f.x, player.y - f.y);
+                    if (d < magnetR) {
+                        ctx.strokeStyle = "rgba(56, 189, 248, 0.34)";
+                        ctx.lineWidth = 1.6;
+                        ctx.beginPath();
+                        ctx.moveTo(f.x, f.y);
+                        ctx.lineTo(player.x, player.y);
+                        ctx.stroke();
+                    }
+                }
+
+                ctx.fillStyle = f.color + "38";
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, r * 1.9, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = f.color;
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+                ctx.beginPath();
+                ctx.arc(f.x - r * 0.28, f.y - r * 0.28, r * 0.32, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            for (let i = 0; i < powerups.length; i++) {
+                const p = powerups[i];
+                if (Math.abs(p.x - camX) > halfW || Math.abs(p.y - camY) > halfH) continue;
+                const def = POWERUP_DEFS[p.type];
+                const pulse = 1 + Math.sin(now * 0.005 + i) * 0.12;
+                const r = p.radius * pulse * p.spawnAnim;
+
+                ctx.strokeStyle = def.color;
+                ctx.lineWidth = 2.5;
+                ctx.fillStyle = def.bg;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.font = `${Math.round(18 * p.spawnAnim)}px sans-serif`;
+                ctx.fillText(def.icon, p.x, p.y + 1);
+            }
+        }
+
+        function drawSnake(snake, now, isPlayer, customSkinId = null) {
+            if (!snake.alive || !snake.segments || snake.segments.length === 0) return;
+
+            const isGhost = snake.abilities && snake.abilities.ghost > now;
+            const isSpawnShield = isPlayer && snake.spawnShieldUntil > now;
+            const isHyper = snake.abilities && snake.abilities.hyper > now;
+            const activeSkinId = isPlayer ? currentSkinId : customSkinId;
+
+            ctx.save();
+            if (isGhost || isSpawnShield) {
+                ctx.globalAlpha = 0.68;
+            }
+
+            const basePalette = activeSkinId
+                ? getSkinColors(activeSkinId, 0, now)
+                : { primary: snake.primaryColor || "#f43f5e", secondary: snake.secondaryColor || "#fb7185" };
+
+            const segCount = snake.segments.length;
+            for (let i = segCount - 1; i >= 0; i--) {
+                const seg = snake.segments[i];
+                const t = i / Math.max(1, segCount);
+                const segRadius = (snake.radius || INITIAL_RADIUS) * (1 - t * 0.34);
+
+                if ((snake.boosting || isHyper) && i % 2 === 0) {
+                    ctx.fillStyle = isHyper ? "rgba(250, 204, 21, 0.26)" : "rgba(34, 211, 238, 0.22)";
+                    ctx.beginPath();
+                    ctx.arc(seg.x, seg.y, segRadius * 1.4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                const segPalette = activeSkinId ? getSkinColors(activeSkinId, i, now) : basePalette;
+                ctx.fillStyle = (Math.floor(i / 2) % 2 === 0) ? segPalette.primary : segPalette.secondary;
+                ctx.beginPath();
+                ctx.arc(seg.x, seg.y, segRadius, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (i % 2 === 0) {
+                    ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+                    ctx.beginPath();
+                    ctx.arc(seg.x, seg.y - segRadius * 0.22, segRadius * 0.58, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            if (isGhost) {
+                ctx.strokeStyle = "#c084fc";
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(snake.x, snake.y, snake.radius * 1.55, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Animated Red Forked Tongue ahead of Snout
+            const rHead = snake.radius || INITIAL_RADIUS;
+            const ang = snake.angle || 0;
+            const targAng = snake.targetAngle !== undefined ? snake.targetAngle : ang;
+            const tongueExtend = 10 + Math.sin(now * 0.018) * 6;
+            const headFrontX = snake.x + Math.cos(ang) * (rHead * 0.85);
+            const headFrontY = snake.y + Math.sin(ang) * (rHead * 0.85);
+            const tipX = headFrontX + Math.cos(ang) * tongueExtend;
+            const tipY = headFrontY + Math.sin(ang) * tongueExtend;
+
+            ctx.strokeStyle = "#f43f5e";
+            ctx.lineWidth = Math.max(2, rHead * 0.14);
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(headFrontX, headFrontY);
+            ctx.lineTo(tipX, tipY);
+            const forkLen = 5.5;
+            ctx.lineTo(tipX + Math.cos(ang + 0.55) * forkLen, tipY + Math.sin(ang + 0.55) * forkLen);
+            ctx.moveTo(tipX, tipY);
+            ctx.lineTo(tipX + Math.cos(ang - 0.55) * forkLen, tipY + Math.sin(ang - 0.55) * forkLen);
+            ctx.stroke();
+
+            // Expressive Tracking Eyes
+            const eyeForward = rHead * 0.45;
+            const eyeSide = rHead * 0.48;
+            const eyeR = Math.max(3.8, rHead * 0.28);
+            const pupilR = eyeR * 0.54;
+            const perpAngle = ang + Math.PI / 2;
+
+            for (const side of [-1, 1]) {
+                const ex = snake.x + Math.cos(ang) * eyeForward + Math.cos(perpAngle) * eyeSide * side;
+                const ey = snake.y + Math.sin(ang) * eyeForward + Math.sin(perpAngle) * eyeSide * side;
+
+                ctx.fillStyle = "#ffffff";
+                ctx.beginPath();
+                ctx.arc(ex, ey, eyeR, 0, Math.PI * 2);
+                ctx.fill();
+
+                const px = ex + Math.cos(targAng) * (eyeR * 0.35);
+                const py = ey + Math.sin(targAng) * (eyeR * 0.35);
+                ctx.fillStyle = "#090d1a";
+                ctx.beginPath();
+                ctx.arc(px, py, pupilR, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Directional Steering Arrow ahead of Player Head
+            if (isPlayer) {
+                const arrowDist = rHead + 26;
+                const ax = snake.x + Math.cos(targAng) * arrowDist;
+                const ay = snake.y + Math.sin(targAng) * arrowDist;
+                ctx.save();
+                ctx.translate(ax, ay);
+                ctx.rotate(targAng);
+                ctx.fillStyle = "rgba(34, 211, 238, 0.92)";
+                ctx.beginPath();
+                ctx.moveTo(9, 0);
+                ctx.lineTo(-5, -6);
+                ctx.lineTo(-2, 0);
+                ctx.lineTo(-5, 6);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            ctx.restore();
+
+            // 'YOU' Badge above Player Head
+            ctx.save();
+            ctx.textAlign = "center";
+            const labelY = snake.y - rHead - 16;
+            if (isPlayer) {
+                const badgeText = `YOU • ${snake.name}`;
+                ctx.font = "800 12px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
+                const textW = ctx.measureText(badgeText).width;
+                ctx.fillStyle = "rgba(6, 182, 212, 0.95)";
+                ctx.beginPath();
+                if (ctx.roundRect) {
+                    ctx.roundRect(snake.x - textW / 2 - 8, labelY - 12, textW + 16, 18, 9);
+                } else {
+                    ctx.rect(snake.x - textW / 2 - 8, labelY - 12, textW + 16, 18);
+                }
+                ctx.fill();
+                ctx.fillStyle = "#042f2e";
+                ctx.fillText(badgeText, snake.x, labelY + 1);
+            } else {
+                ctx.font = "700 12px Inter, -apple-system, BlinkMacSystemFont, sans-serif";
+                ctx.fillStyle = "rgba(248, 250, 252, 0.85)";
+                ctx.fillText(snake.name, snake.x, labelY);
+            }
+            ctx.restore();
+        }
+
+        function drawParticles() {
+            for (let i = 0; i < particles.length; i++) {
+                const p = particles[i];
+                ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function drawCircularMinimap(now) {
+            const size = miniCanvas.width;
+            const half = size / 2;
+            const scale = size / WORLD_SIZE;
+
+            miniCtx.clearRect(0, 0, size, size);
+            miniCtx.save();
+
+            miniCtx.beginPath();
+            miniCtx.arc(half, half, half - 1, 0, Math.PI * 2);
+            miniCtx.clip();
+
+            miniCtx.fillStyle = "rgba(6, 10, 22, 0.95)";
+            miniCtx.fillRect(0, 0, size, size);
+
+            miniCtx.strokeStyle = "rgba(56, 189, 248, 0.18)";
+            miniCtx.lineWidth = 1;
+            miniCtx.beginPath();
+            miniCtx.moveTo(half, 0);
+            miniCtx.lineTo(half, size);
+            miniCtx.moveTo(0, half);
+            miniCtx.lineTo(size, half);
+            miniCtx.stroke();
+
+            if (botsEnabled) {
+                for (const b of bots) {
+                    if (!b.alive) continue;
+                    miniCtx.fillStyle = b.primaryColor;
+                    miniCtx.beginPath();
+                    miniCtx.arc(b.x * scale, b.y * scale, 2.3, 0, Math.PI * 2);
+                    miniCtx.fill();
+                }
+            }
+
+            for (const peer of remotePeers.values()) {
+                if (now - peer.lastSeen < 2500) {
+                    const pSkin = getSkinColors(peer.skinId || "cyber", 0, now);
+                    miniCtx.fillStyle = pSkin.swatchColor;
+                    miniCtx.beginPath();
+                    miniCtx.arc(peer.x * scale, peer.y * scale, 2.8, 0, Math.PI * 2);
+                    miniCtx.fill();
+                }
+            }
+
+            if (player.alive) {
+                const px = player.x * scale;
+                const py = player.y * scale;
+                const pSkin = getSkinColors(currentSkinId, 0, now);
+                miniCtx.fillStyle = pSkin.glow + "66";
+                miniCtx.beginPath();
+                miniCtx.arc(px, py, 6, 0, Math.PI * 2);
+                miniCtx.fill();
+
+                miniCtx.fillStyle = pSkin.swatchColor;
+                miniCtx.beginPath();
+                miniCtx.arc(px, py, 3.4, 0, Math.PI * 2);
+                miniCtx.fill();
+            }
+
+            miniCtx.strokeStyle = "rgba(56, 189, 248, 0.52)";
+            miniCtx.lineWidth = 2;
+            miniCtx.beginPath();
+            miniCtx.arc(half, half, half - 1, 0, Math.PI * 2);
+            miniCtx.stroke();
+
+            miniCtx.restore();
+        }
+
+        // Update HUD Counters, Power-Up Timers & Live Leaderboard
+        let hudAccum = 0;
+        function updateHUD(dt, now, force = false) {
+            hudAccum += dt;
+            if (!force && hudAccum < 0.14) return;
+            hudAccum = 0;
+
+            document.getElementById("lengthVal").textContent = Math.floor(player.length);
+
+            const pList = document.getElementById("powerupList");
+            pList.innerHTML = "";
+            for (const key of POWERUP_KEYS) {
+                const exp = player.abilities[key];
+                if (exp && exp > now) {
+                    const def = POWERUP_DEFS[key];
+                    const secs = Math.ceil((exp - now) / 1000);
+                    const badge = document.createElement("div");
+                    badge.className = "hud-panel powerup-badge";
+                    badge.style.borderColor = def.color;
+                    badge.style.background = def.bg;
+                    badge.innerHTML = `<span>${def.icon} ${def.label}</span><span class="timer">${secs}s</span>`;
+                    pList.appendChild(badge);
+                }
+            }
+
+            const entries = [];
+            const playerSkin = getSkinColors(currentSkinId, 0, now);
+            if (player.alive) {
+                entries.push({
+                    name: player.name,
+                    length: Math.floor(player.length),
+                    swatch: playerSkin.swatchColor,
+                    isMe: true
+                });
+            }
+            if (botsEnabled) {
+                for (const b of bots) {
+                    if (b.alive) {
+                        entries.push({
+                            name: b.name,
+                            length: Math.floor(b.length),
+                            swatch: b.primaryColor,
+                            isMe: false
+                        });
+                    }
+                }
+            }
+            for (const peer of remotePeers.values()) {
+                if (now - peer.lastSeen < 2500) {
+                    const pSkin = getSkinColors(peer.skinId || "cyber", 0, now);
+                    entries.push({
+                        name: peer.name || "Friend",
+                        length: Math.floor(peer.length || INITIAL_SEGMENTS),
+                        swatch: pSkin.swatchColor,
+                        isMe: false
+                    });
+                }
+            }
+            entries.sort((a, b) => b.length - a.length);
+
+            const myRank = entries.findIndex(e => e.isMe);
+            document.getElementById("rankVal").textContent = myRank >= 0 ? `#${myRank + 1}` : "-";
+
+            const lbList = document.getElementById("lbList");
+            lbList.innerHTML = "";
+            entries.slice(0, 6).forEach((entry, idx) => {
+                const li = document.createElement("li");
+                li.className = "lb-row" + (entry.isMe ? " me" : "");
+                const youBadge = entry.isMe ? `<span class="lb-you-tag">YOU</span>` : "";
+                li.innerHTML = `
+                    <span class="lb-row-left">
+                        <span>#${idx + 1}</span>
+                        <span class="lb-swatch" style="background:${entry.swatch};"></span>
+                        <span class="lb-name">${entry.name}</span>
+                        ${youBadge}
+                    </span>
+                    <span>${entry.length}</span>
+                `;
+                lbList.appendChild(li);
+            });
+        }
+
+        // ============================================================
+        // 13. RENDER FRAME & MAIN 60+ FPS LOOP
+        // ============================================================
+        function renderScene(now) {
+            ensureCanvasSize();
+
+            // Clear Canvas
+            ctx.fillStyle = "#060a13";
+            ctx.fillRect(0, 0, viewW, viewH);
+
+            // Apply Camera Transform centered directly on (cam.x, cam.y)
+            ctx.save();
+            ctx.translate(viewW / 2 - cam.x * cam.zoom, viewH / 2 - cam.y * cam.zoom);
+            ctx.scale(cam.zoom, cam.zoom);
+
+            drawArenaFloorAndWalls(cam.x, cam.y, cam.zoom);
+            drawFoodsAndPowerups(now, cam.x, cam.y, cam.zoom);
+
+            if (botsEnabled) {
+                for (const b of bots) {
+                    drawSnake(b, now, false, null);
+                }
+            }
+            for (const peer of remotePeers.values()) {
+                if (now - peer.lastSeen < 2500) {
+                    drawSnake({ ...peer, alive: true }, now, false, peer.skinId || "cyber");
+                }
+            }
+            drawSnake(player, now, true, currentSkinId);
+            drawParticles();
+
+            ctx.restore();
+            drawCircularMinimap(now);
+        }
+
+        let lastTime = performance.now();
+        let netSyncAccum = 0;
+
+        function frameLoop(now) {
+            if (isPaused) {
+                lastTime = now;
+                requestAnimationFrame(frameLoop);
+                return;
+            }
+
+            const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+            lastTime = now;
+
+            moveSnakeBody(player, dt, now, true);
+            updateBots(dt, now);
+            resolveSlitherCollisions(now);
+            updateParticles(dt);
+
+            // Smooth Camera Lock onto Player Head
+            if (player.alive) {
+                cam.x += (player.x - cam.x) * Math.min(1, dt * 16);
+                cam.y += (player.y - cam.y) * Math.min(1, dt * 16);
+                const targetZoom = Math.max(0.58, 1 - Math.max(0, player.radius - INITIAL_RADIUS) * 0.0055);
+                cam.zoom += (targetZoom - cam.zoom) * Math.min(1, dt * 4);
+            }
+
+            // Broadcast state to other tabs/windows on same origin
+            netSyncAccum += dt;
+            if (roomChannel && netSyncAccum >= 0.06) {
+                netSyncAccum = 0;
+                try {
+                    roomChannel.postMessage({
+                        type: "state",
+                        peerId,
+                        name: player.name,
+                        skinId: currentSkinId,
+                        x: player.x,
+                        y: player.y,
+                        angle: player.angle,
+                        targetAngle: player.targetAngle,
+                        length: player.length,
+                        radius: player.radius,
+                        boosting: player.boosting,
+                        abilities: player.abilities,
+                        segments: player.segments.filter((_, idx) => idx % 2 === 0)
+                    });
+                } catch (e) {}
+            }
+
+            renderScene(now);
+            updateHUD(dt, now, false);
+
+            requestAnimationFrame(frameLoop);
+        }
+
+        // ============================================================
+        // 14. IMMEDIATE FRAME-1 STARTUP & SYNCHRONOUS FIRST DRAW
+        // ============================================================
+        initSkinSelector();
+        ensureCanvasSize();
+        initArenaFoodsAndPowerups();
+        initBots();
+        spawnPlayerAtSafeSpot(true);
+
+        const initialNow = performance.now();
+        lastTime = initialNow;
+        renderScene(initialNow);
+        updateHUD(0, initialNow, true);
+
+        requestAnimationFrame(frameLoop);
+    })();
+    </script>
+</body>
+</html>
+```
