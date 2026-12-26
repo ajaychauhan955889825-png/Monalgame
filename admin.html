@@ -9,6 +9,9 @@ label{display:block;margin:14px 0 4px}
 input,select,button{width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:0;font:inherit}
 input,select{background:#251b57;color:#fff}
 button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
+.upload-options{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.upload-options label{min-width:0}
+.upload-options small{display:block;font-size:12px;margin-top:4px}
 </style></head><body>
 <h1>Upload a game</h1>
 <form id="f">
@@ -16,7 +19,10 @@ button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
 <label>GitHub token<input id="token" type="password" required autocomplete="off"></label>
 <label>Game name (English)<input id="name" required></label>
 <label>Category<select id="cat"><option>Arcade</option><option>Racing</option><option>Puzzle</option><option>Action</option><option>Sports</option></select></label>
-<label>Game HTML file<input id="game" type="file" accept=".html" required></label>
+<div class="upload-options">
+<label>Game HTML file<input id="game" type="file" accept=".html,text/html"></label>
+<label>Game ZIP folder<input id="zip" type="file" accept=".zip,application/zip"><small>ZIP must include index.html and its assets.</small></label>
+</div>
 <label>Thumbnail<input id="thumb" type="file" accept="image/png,image/jpeg,image/webp" required></label>
 <button id="go">Upload game</button>
 </form>
@@ -26,7 +32,8 @@ const $=id=>document.getElementById(id);
 const enc=t=>btoa(unescape(encodeURIComponent(t)));
 const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(",")[1]);r.onerror=no;r.readAsDataURL(f)});
 async function api(path,body){
- const r=await fetch(`https://api.github.com/repos/${$("repo").value.trim()}/contents/${path}`,{
+ const encodedPath=path.split("/").map(encodeURIComponent).join("/");
+ const r=await fetch(`https://api.github.com/repos/${$("repo").value.trim()}/contents/${encodedPath}`,{
   method:body?"PUT":"GET",cache:"no-store",
   headers:{Authorization:"Bearer "+$("token").value.trim(),Accept:"application/vnd.github+json"},
   body:body&&JSON.stringify(body)});
@@ -38,19 +45,75 @@ async function save(path,content){
  const old=await api(path);
  await api(path,{message:"Add "+path,content,sha:old?.sha});
 }
+async function readZip(file){
+ const bytes=await file.arrayBuffer(),view=new DataView(bytes);
+ let end=-1;
+ for(let i=bytes.byteLength-22;i>=Math.max(0,bytes.byteLength-65557);i--){
+  if(view.getUint32(i,true)===0x06054b50){end=i;break}
+ }
+ if(end<0)throw new Error("The ZIP file is invalid.");
+ const count=view.getUint16(end+10,true);
+ if(count>500)throw new Error("The ZIP contains too many files (maximum 500).");
+ let offset=view.getUint32(end+16,true);
+ const entries=[];
+ let totalSize=0;
+ for(let i=0;i<count;i++){
+  if(view.getUint32(offset,true)!==0x02014b50)throw new Error("The ZIP file is invalid.");
+  const flags=view.getUint16(offset+8,true),method=view.getUint16(offset+10,true);
+  const compressedSize=view.getUint32(offset+20,true),uncompressedSize=view.getUint32(offset+24,true);
+  const nameLength=view.getUint16(offset+28,true);
+  const extraLength=view.getUint16(offset+30,true),commentLength=view.getUint16(offset+32,true);
+  const localOffset=view.getUint32(offset+42,true);
+  const name=new TextDecoder().decode(new Uint8Array(bytes,offset+46,nameLength)).replace(/\\/g,"/");
+  offset+=46+nameLength+extraLength+commentLength;
+  if(name.endsWith("/"))continue;
+  if(flags&1)throw new Error("Password-protected ZIP files are not supported.");
+  if(![0,8].includes(method))throw new Error("This ZIP uses an unsupported compression method.");
+  const parts=name.split("/");
+  if(name.startsWith("/")||parts.some(part=>!part||part===".."))throw new Error("The ZIP contains an unsafe file path.");
+  if(name.startsWith("__MACOSX/")||name===".DS_Store")continue;
+  totalSize+=uncompressedSize;
+  if(uncompressedSize>70*1024*1024||totalSize>150*1024*1024)throw new Error("The ZIP game files are too large to upload.");
+  if(view.getUint32(localOffset,true)!==0x04034b50)throw new Error("The ZIP file is invalid.");
+  const dataStart=localOffset+30+view.getUint16(localOffset+26,true)+view.getUint16(localOffset+28,true);
+  const compressed=bytes.slice(dataStart,dataStart+compressedSize);
+  let data;
+  if(method===0)data=compressed;
+  else{
+   if(typeof DecompressionStream==="undefined")throw new Error("ZIP extraction is not supported in this browser.");
+   data=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer();
+  }
+  entries.push({path:name,data:new Blob([data])});
+ }
+ const index=entries.find(entry=>entry.path.toLowerCase()==="index.html")||
+  entries.find(entry=>entry.path.toLowerCase().endsWith("/index.html"));
+ if(!index)throw new Error("Add an index.html file to the ZIP so the game can open.");
+ return {entries,index:index.path};
+}
 $("f").onsubmit=async e=>{
  e.preventDefault();
  const name=$("name").value.replace(/[<>&"'`]/g,"").trim();
  const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
  if(!slug){$("msg").textContent="Write the game name in English letters.";return}
+ const game=$("game").files[0],zip=$("zip").files[0];
+ if(Boolean(game)===Boolean(zip)){$("msg").textContent="Choose either a game HTML file or a ZIP folder.";return}
  $("go").disabled=true;$("msg").textContent="Uploading...";
  try{
   const t=$("thumb").files[0];
   const thumb=`thumbs/${slug}.${t.name.split(".").pop().toLowerCase()}`;
   const site=new URL(".",location.href).href;
-  await save(`games/${slug}.html`,await b64($("game").files[0]));
+  let gamePage=`../games/${slug}.html`;
+  if(zip){
+   const bundle=await readZip(zip);
+   for(let i=0;i<bundle.entries.length;i++){
+    const entry=bundle.entries[i];
+    $("msg").textContent=`Uploading game files (${i+1}/${bundle.entries.length})...`;
+    await save(`games/${slug}/${entry.path}`,await b64(entry.data));
+   }
+   gamePage=`../games/${slug}/${bundle.index}`;
+  }else await save(`games/${slug}.html`,await b64(game));
   await save(thumb,await b64(t));
-  await save(`play/${slug}.html`,enc(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Play ${name} online free | Arena Hub</title><meta name="description" content="Play ${name} free in your browser on Arena Hub."><link rel="icon" type="image/png" href="../assets/arena-hub-logo.png"><link rel="canonical" href="${site}play/${slug}.html"><style>body{margin:0;background:#17103a;color:#fff;font:16px sans-serif;text-align:center}a{color:#ffd23f}header{padding:8px}header img{width:min(300px,72vw);height:auto}iframe{width:100%;height:80vh;border:0}</style></head><body><header><a href="../" aria-label="Arena Hub home"><img src="../assets/arena-hub-logo.png" alt="Arena Hub"></a></header><h1>${name}</h1><iframe src="../games/${slug}.html" title="${name}" allowfullscreen></iframe></body></html>`));
+  await save(`play/${slug}.html`,enc(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Play ${name} online free | Arena Hub</title><meta name="description" content="Play ${name} free in your browser on Arena Hub."><link rel="icon" type="image/png" href="../assets/arena-hub-logo.png"><link rel="canonical" href="${site}play/${slug}.html"><style>body{margin:0;background:#17103a;color:#fff;font:16px sans-serif;text-align:center}a{color:#ffd23f}header{padding:8px}header img{width:min(300px,72vw);height:auto}iframe{width:100%;height:80vh;border:0}</style></head><body><header><a href="../" aria-label="Arena Hub home"><img src="../assets/arena-hub-logo.png" alt="Arena Hub"></a></header><h1>${name}</h1><iframe src="${gamePage}" title="${name}" allowfullscreen></iframe></body></html>`));
   const old=await api("games.json");
   const list=old?JSON.parse(decodeURIComponent(escape(atob(old.content.replace(/\n/g,""))))):[];
   const games=[...list.filter(g=>g.slug!=slug),{name,slug,cat:$("cat").value,thumb}];
