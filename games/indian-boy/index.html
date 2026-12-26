@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DesiStreet 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0d1021; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #f7f1e3; }
+    #game-canvas { display: block; width: 100%; height: 100%; }
+
+    /* Overlays */
+    .overlay {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, rgba(24, 29, 58, 0.92), rgba(11, 14, 30, 0.98));
+      z-index: 20; text-align: center; padding: 24px; transition: opacity 0.3s ease;
+    }
+    .hidden { display: none !important; }
+
+    .badge {
+      background: rgba(255, 159, 28, 0.16); border: 1px solid #ff9f1c; color: #ffbf69;
+      padding: 6px 14px; border-radius: 999px; font-size: 12px; letter-spacing: 1.5px;
+      text-transform: uppercase; margin-bottom: 14px; font-weight: 700;
+    }
+    h1 {
+      font-size: clamp(36px, 6vw, 64px); font-weight: 900; letter-spacing: 2px;
+      background: linear-gradient(135deg, #ff9f1c, #ffbf69, #2ec4b6);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 10px;
+    }
+    .subtitle { font-size: 16px; color: #cbbba0; max-width: 520px; line-height: 1.5; margin-bottom: 28px; }
+
+    .btn {
+      background: linear-gradient(135deg, #ff9f1c, #e67e00); color: #0d1021;
+      border: none; padding: 14px 36px; font-size: 18px; font-weight: 800;
+      border-radius: 14px; cursor: pointer; letter-spacing: 1px;
+      box-shadow: 0 10px 25px rgba(255, 159, 28, 0.35);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(255, 159, 28, 0.5); }
+    .btn:active { transform: translateY(1px); }
+
+    .controls-hint {
+      margin-top: 26px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+      font-size: 13px; color: #a89f91;
+    }
+    .key-pill {
+      background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+      padding: 6px 12px; border-radius: 8px;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none; z-index: 10;
+      display: flex; flex-direction: column; justify-content: space-between; padding: 18px;
+    }
+    .hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .hud-card {
+      background: rgba(16, 20, 42, 0.78); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 159, 28, 0.28); border-radius: 14px;
+      padding: 10px 16px; min-width: 130px;
+    }
+    .hud-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #cbbba0; }
+    .hud-value { font-size: 24px; font-weight: 800; color: #ff9f1c; margin-top: 2px; }
+    .hud-value.teal { color: #2ec4b6; }
+
+    .hud-actions { pointer-events: auto; display: flex; gap: 10px; }
+    .icon-btn {
+      background: rgba(16, 20, 42, 0.85); border: 1px solid rgba(255,255,255,0.2);
+      color: #f7f1e3; padding: 10px 14px; border-radius: 12px; font-weight: 700;
+      cursor: pointer; font-size: 14px;
+    }
+    .icon-btn:hover { border-color: #ff9f1c; color: #ff9f1c; }
+
+    #toast {
+      align-self: center; background: rgba(46, 196, 182, 0.92); color: #0d1021;
+      font-weight: 800; padding: 10px 20px; border-radius: 999px; font-size: 14px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.35); transition: opacity 0.25s ease;
+    }
+
+    /* Mobile Touch Controls */
+    #touch-controls {
+      display: none; pointer-events: auto; justify-content: space-between; align-items: flex-end;
+      width: 100%; padding-bottom: 8px;
+    }
+    @media (pointer: coarse), (max-width: 820px) {
+      #touch-controls { display: flex; }
+    }
+    .dpad { display: grid; grid-template-columns: repeat(3, 54px); grid-template-rows: repeat(2, 54px); gap: 6px; }
+    .touch-btn {
+      background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 14px; color: #fff; font-size: 20px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; touch-action: none;
+    }
+    .touch-btn:active { background: rgba(255, 159, 28, 0.55); border-color: #ff9f1c; }
+    .action-pad { display: flex; gap: 12px; }
+    .fire-btn {
+      width: 76px; height: 76px; border-radius: 50%;
+      background: rgba(230, 57, 70, 0.85); border: 2px solid #ffb703;
+      color: #fff; font-weight: 900; font-size: 15px;
+    }
+    .tank-btn {
+      width: 68px; height: 68px; border-radius: 50%;
+      background: rgba(46, 196, 182, 0.85); border: 2px solid #fff;
+      color: #0d1021; font-weight: 900; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Start Menu Overlay -->
+  <div id="start-overlay" class="overlay">
+    <div class="badge">Indian Market District • 3D WebGL</div>
+    <h1>DESISTREET 3D</h1>
+    <p class="subtitle">
+      Patrol the vibrant Indian Bazaar district, collect golden crates, enter the Armored Tank, and clear target drones!
+    </p>
+    <button id="play-btn" class="btn">PLAY NOW</button>
+    <div class="controls-hint">
+      <span class="key-pill"><b>WASD / Arrows</b> Move &amp; Steer</span>
+      <span class="key-pill"><b>E</b> Enter / Exit Tank</span>
+      <span class="key-pill"><b>Space / Click</b> Fire Cannon</span>
+      <span class="key-pill"><b>P / Esc</b> Pause</span>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="pause-overlay" class="overlay hidden">
+    <div class="badge">Game Paused</div>
+    <h1>PAUSED</h1>
+    <p class="subtitle">Your high score is saved automatically in your browser.</p>
+    <div style="display:flex; gap:14px; flex-wrap:wrap; justify-content:center;">
+      <button id="resume-btn" class="btn">RESUME</button>
+      <button id="restart-btn" class="icon-btn" style="padding:14px 24px; font-size:16px;">RESTART</button>
+    </div>
+  </div>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <div class="hud-card">
+          <div class="hud-label">Score</div>
+          <div id="score-val" class="hud-value">0</div>
+        </div>
+        <div class="hud-card">
+          <div class="hud-label">Best</div>
+          <div id="best-val" class="hud-value teal">0</div>
+        </div>
+        <div class="hud-card">
+          <div class="hud-label">Mode</div>
+          <div id="mode-val" class="hud-value" style="font-size:18px;">ON FOOT</div>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button id="mute-btn" class="icon-btn">SFX: ON</button>
+        <button id="pause-btn" class="icon-btn">PAUSE</button>
+      </div>
+    </div>
+
+    <div id="toast">Walk near the Olive Armored Tank and press [E] to drive!</div>
+
+    <div id="touch-controls">
+      <div class="dpad">
+        <div></div>
+        <button class="touch-btn" data-key="KeyW">▲</button>
+        <div></div>
+        <button class="touch-btn" data-key="KeyA">◀</button>
+        <button class="touch-btn" data-key="KeyS">▼</button>
+        <button class="touch-btn" data-key="KeyD">▶</button>
+      </div>
+      <div class="action-pad">
+        <button id="mobile-tank-btn" class="touch-btn tank-btn">TANK</button>
+        <button id="mobile-fire-btn" class="touch-btn fire-btn">FIRE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    (function () {
+      // --- Safe Portal SDK Wrapper (Poki & CrazyGames compatible without external failures) ---
+      const PortalBridge = {
+        gameplayActive: false,
+        init() {
+          try {
+            if (window.PokiSDK && typeof window.PokiSDK.init === 'function') {
+              window.PokiSDK.init().catch(() => {});
+            }
+          } catch (_) {}
+        },
+        gameplayStart() {
+          if (this.gameplayActive) return;
+          this.gameplayActive = true;
+          try {
+            if (window.PokiSDK && window.PokiSDK.gameplayStart) window.PokiSDK.gameplayStart();
+            if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game) {
+              window.CrazyGames.SDK.game.gameplayStart();
+            }
+          } catch (_) {}
+        },
+        gameplayStop() {
+          if (!this.gameplayActive) return;
+          this.gameplayActive = false;
+          try {
+            if (window.PokiSDK && window.PokiSDK.gameplayStop) window.PokiSDK.gameplayStop();
+            if (window.CrazyGames && window.CrazyGames.SDK && window.CrazyGames.SDK.game) {
+              window.CrazyGames.SDK.game.gameplayStop();
+            }
+          } catch (_) {}
+        }
+      };
+      PortalBridge.init();
+
+      // --- WebAudio Synth SFX ---
+      let sfxEnabled = true;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      let audioCtx = null;
+      function playTone(freq, type, duration, vol = 0.12) {
+        if (!sfxEnabled) return;
+        try {
+          if (!audioCtx) audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.35), audioCtx.currentTime + duration);
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        } catch (_) {}
+      }
+
+      // --- Game State ---
+      const STATE = {
+        running: false,
+        paused: false,
+        score: 0,
+        best: Number(localStorage.getItem('desistreet_best') || 0),
+        inTank: false,
+        fireCooldown: 0
+      };
+
+      const scoreEl = document.getElementById('score-val');
+      const bestEl = document.getElementById('best-val');
+      const modeEl = document.getElementById('mode-val');
+      const toastEl = document.getElementById('toast');
+      bestEl.textContent = STATE.best;
+
+      function addScore(pts) {
+        STATE.score += pts;
+        scoreEl.textContent = STATE.score;
+        if (STATE.score > STATE.best) {
+          STATE.best = STATE.score;
+          bestEl.textContent = STATE.best;
+          try { localStorage.setItem('desistreet_best', String(STATE.best)); } catch (_) {}
+        }
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastEl.style.opacity = '0.78'; }, 2800);
+      }
+
+      // --- Three.js Scene Setup ---
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x161b33);
+      scene.fog = new THREE.FogExp2(0x161b33, 0.014);
+
+      const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 220);
+
+      // Lights
+      const hemiLight = new THREE.HemisphereLight(0xffd166, 0x1d2440, 0.95);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffb703, 1.15);
+      dirLight.position.set(28, 45, 22);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.set(1024, 1024);
+      scene.add(dirLight);
+
+      // Ground & Bazaar Roads
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(180, 180),
+        new THREE.MeshStandardMaterial({ color: 0x262938, roughness: 0.9 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x181a24, roughness: 0.85 });
+      const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(14, 180), roadMat);
+      roadNS.rotation.x = -Math.PI / 2;
+      roadNS.position.y = 0.02;
+      scene.add(roadNS);
+
+      const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(180, 14), roadMat);
+      roadEW.rotation.x = -Math.PI / 2;
+      roadEW.position.y = 0.03;
+      scene.add(roadEW);
+
+      // Bazaar Buildings & Colorful Stalls
+      const obstacles = [];
+      const buildingColors = [0xd97724, 0x2a9d8f, 0xe76f51, 0xe9c46a, 0x6d597a, 0xb56576];
+      function createBuilding(x, z, w, h, d, color) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          new THREE.MeshStandardMaterial({ color, roughness: 0.75 })
+        );
+        mesh.position.set(x, h / 2, z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        // Decorative Bazaar Awning
+        const awning = new THREE.Mesh(
+          new THREE.BoxGeometry(w + 0.8, 0.35, d + 0.8),
+          new THREE.MeshStandardMaterial({ color: 0xff9f1c })
+        );
+        awning.position.set(x, 3.2, z);
+        scene.add(awning);
+
+        obstacles.push({ minX: x - w / 2 - 0.9, maxX: x + w / 2 + 0.9, minZ: z - d / 2 - 0.9, maxZ: z + d / 2 + 0.9 });
+      }
+
+      const blocks = [
+        [-22, -22, 14, 10, 14], [22, -22, 14, 13, 14],
+        [-22, 22, 14, 11, 14], [22, 22, 14, 9, 14],
+        [-46, -22, 14, 12, 14], [46, -22, 14, 14, 14],
+        [-46, 22, 14, 10, 14], [46, 22, 14, 12, 14],
+        [-22, -46, 14, 11, 14], [22, -46, 14, 13, 14],
+        [-22, 46, 14, 12, 14], [22, 46, 14, 10, 14]
+      ];
+      blocks.forEach((b, idx) => createBuilding(b[0], b[1], b[2], b[3], b[4], buildingColors[idx % buildingColors.length]));
+
+      // String Lantern Lights along main intersection
+      for (let i = -36; i <= 36; i += 12) {
+        if (Math.abs(i) < 8) continue;
+        const lantern = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 10, 10),
+          new THREE.MeshBasicMaterial({ color: i % 24 === 0 ? 0xff9f1c : 0x2ec4b6 })
+        );
+        lantern.position.set(i, 6.5, 0);
+        scene.add(lantern);
+      }
+
+      // --- Player Actor (Sculpted Stylised Character) ---
+      const player = new THREE.Group();
+      const bodyMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.5, 1.3, 12),
+        new THREE.MeshStandardMaterial({ color: 0x2ec4b6 })
+      );
+      bodyMesh.position.y = 0.85;
+      bodyMesh.castShadow = true;
+      player.add(bodyMesh);
+
+      const headMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.38, 14, 14),
+        new THREE.MeshStandardMaterial({ color: 0xf4a261 })
+      );
+      headMesh.position.y = 1.8;
+      player.add(headMesh);
+
+      player.position.set(0, 0, 8);
+      scene.add(player);
+
+      // --- Armored Tank ---
+      const tank = new THREE.Group();
+      const hull = new THREE.Mesh(
+        new THREE.BoxGeometry(2.8, 1.1, 4.0),
+        new THREE.MeshStandardMaterial({ color: 0x556b2f, roughness: 0.5, metalness: 0.3 })
+      );
+      hull.position.y = 0.75;
+      hull.castShadow = true;
+      tank.add(hull);
+
+      const turret = new THREE.Mesh(
+        new THREE.BoxGeometry(1.8, 0.75, 2.0),
+        new THREE.MeshStandardMaterial({ color: 0x6b8e23, roughness: 0.45, metalness: 0.35 })
+      );
+      turret.position.y = 1.65;
+      turret.castShadow = true;
+      tank.add(turret);
+
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.18, 2.6, 12),
+        new THREE.MeshStandardMaterial({ color: 0x3b4d1f, metalness: 0.5 })
+      );
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 1.65, 1.9);
+      tank.add(barrel);
+
+      tank.position.set(0, 0, -4);
+      scene.add(tank);
+
+      // --- Collectibles (Saffron Crates) & Target Drones ---
+      const crates = [];
+      const drones = [];
+      const shells = [];
+
+      function spawnCrate() {
+        const crate = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 1.1, 1.1),
+          new THREE.MeshStandardMaterial({ color: 0xff9f1c, emissive: 0x663300 })
+        );
+        const lane = Math.random() > 0.5;
+        const pos = (Math.random() - 0.5) * 90;
+        crate.position.set(lane ? pos : (Math.random() - 0.5) * 8, 0.8, lane ? (Math.random() - 0.5) * 8 : pos);
+        scene.add(crate);
+        crates.push(crate);
+      }
+
+      function spawnDrone() {
+        const drone = new THREE.Mesh(
+          new THREE.OctahedronGeometry(1.15, 0),
+          new THREE.MeshStandardMaterial({ color: 0xe63946, emissive: 0x550000 })
+        );
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 26 + Math.random() * 28;
+        drone.position.set(Math.cos(angle) * radius, 2.2, Math.sin(angle) * radius);
+        scene.add(drone);
+        drones.push(drone);
+      }
+
+      for (let i = 0; i < 8; i++) spawnCrate();
+      for (let i = 0; i < 6; i++) spawnDrone();
+
+      // --- Input Handling ---
+      const keys = {};
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'KeyE' && STATE.running && !STATE.paused) toggleTank();
+        if (e.code === 'Space' && STATE.running && !STATE.paused) fireWeapon();
+        if ((e.code === 'KeyP' || e.code === 'Escape') && STATE.running) togglePause();
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      document.querySelectorAll('.touch-btn[data-key]').forEach((btn) => {
+        const code = btn.getAttribute('data-key');
+        btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[code] = true; });
+        btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[code] = false; });
+      });
+
+      document.getElementById('mobile-tank-btn').addEventListener('click', () => { if (STATE.running && !STATE.paused) toggleTank(); });
+      document.getElementById('mobile-fire-btn').addEventListener('click', () => { if (STATE.running && !STATE.paused) fireWeapon(); });
+      canvas.addEventListener('mousedown', () => { if (STATE.running && !STATE.paused) fireWeapon(); });
+
+      function toggleTank() {
+        if (STATE.inTank) {
+          STATE.inTank = false;
+          player.visible = true;
+          player.position.copy(tank.position).add(new THREE.Vector3(2.4, 0, 0));
+          modeEl.textContent = 'ON FOOT';
+          showToast('Exited Armored Tank');
+          playTone(260, 'triangle', 0.18);
+        } else {
+          const dist = player.position.distanceTo(tank.position);
+          if (dist < 5.2) {
+            STATE.inTank = true;
+            player.visible = false;
+            modeEl.textContent = 'TANK UNIT';
+            showToast('Armored Tank Engaged! Press Space/Click to fire cannon.');
+            playTone(440, 'sawtooth', 0.25);
+          } else {
+            showToast('Move closer to the Olive Tank to enter!');
+          }
+        }
+      }
+
+      function fireWeapon() {
+        if (STATE.fireCooldown > 0) return;
+        const originObj = STATE.inTank ? tank : player;
+        STATE.fireCooldown = STATE.inTank ? 0.35 : 0.45;
+
+        const shell = new THREE.Mesh(
+          new THREE.SphereGeometry(STATE.inTank ? 0.35 : 0.2, 8, 8),
+          new THREE.MeshBasicMaterial({ color: STATE.inTank ? 0xffbe0b : 0x2ec4b6 })
+        );
+        const dir = new THREE.Vector3(Math.sin(originObj.rotation.y), 0, Math.cos(originObj.rotation.y));
+        shell.position.copy(originObj.position).add(new THREE.Vector3(0, STATE.inTank ? 1.65 : 1.2, 0)).addScaledVector(dir, 2.2);
+        shell.userData = { dir, life: 1.8, isTank: STATE.inTank };
+        scene.add(shell);
+        shells.push(shell);
+        playTone(STATE.inTank ? 140 : 520, STATE.inTank ? 'sawtooth' : 'square', 0.22, 0.16);
+      }
+
+      function collidesWithBuilding(x, z, pad) {
+        if (Math.abs(x) > 78 || Math.abs(z) > 78) return true;
+        for (let i = 0; i < obstacles.length; i++) {
+          const o = obstacles[i];
+          if (x + pad > o.minX && x - pad < o.maxX && z + pad > o.minZ && z - pad < o.maxZ) return true;
+        }
+        return false;
+      }
+
+      // --- UI & Lifecycle Hooks ---
+      const startOverlay = document.getElementById('start-overlay');
+      const pauseOverlay = document.getElementById('pause-overlay');
+      const hud = document.getElementById('hud');
+
+      function startGame() {
+        startOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        hud.classList.remove('hidden');
+        STATE.running = true;
+        STATE.paused = false;
+        PortalBridge.gameplayStart();
+        playTone(523, 'triangle', 0.2);
+      }
+
+      function togglePause(forceState) {
+        if (!STATE.running) return;
+        STATE.paused = typeof forceState === 'boolean' ? forceState : !STATE.paused;
+        if (STATE.paused) {
+          pauseOverlay.classList.remove('hidden');
+          PortalBridge.gameplayStop();
+        } else {
+          pauseOverlay.classList.add('hidden');
+          PortalBridge.gameplayStart();
+        }
+      }
+
+      function resetGame() {
+        STATE.score = 0;
+        scoreEl.textContent = '0';
+        STATE.inTank = false;
+        player.visible = true;
+        player.position.set(0, 0, 8);
+        player.rotation.y = 0;
+        tank.position.set(0, 0, -4);
+        tank.rotation.y = 0;
+        modeEl.textContent = 'ON FOOT';
+        togglePause(false);
+      }
+
+      document.getElementById('play-btn').addEventListener('click', startGame);
+      document.getElementById('pause-btn').addEventListener('click', () => togglePause(true));
+      document.getElementById('resume-btn').addEventListener('click', () => togglePause(false));
+      document.getElementById('restart-btn').addEventListener('click', resetGame);
+      document.getElementById('mute-btn').addEventListener('click', (e) => {
+        sfxEnabled = !sfxEnabled;
+        e.target.textContent = sfxEnabled ? 'SFX: ON' : 'SFX: OFF';
+      });
+
+      // Expose Global Bridge (compatible with Android wrapper & web portals)
+      window.DesiStreetGame = {
+        pause: () => togglePause(true),
+        resume: () => togglePause(false),
+        goToMenu: () => {
+          STATE.running = false;
+          STATE.paused = false;
+          hud.classList.add('hidden');
+          pauseOverlay.classList.add('hidden');
+          startOverlay.classList.remove('hidden');
+          PortalBridge.gameplayStop();
+        },
+        handleBack: () => {
+          if (STATE.running && !STATE.paused) {
+            togglePause(true);
+            return 'paused';
+          }
+          return 'exit';
+        }
+      };
+
+      window.addEventListener('blur', () => { if (STATE.running && !STATE.paused) togglePause(true); });
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // --- Main Simulation Loop ---
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        if (STATE.running && !STATE.paused) {
+          if (STATE.fireCooldown > 0) STATE.fireCooldown -= dt;
+
+          const activeActor = STATE.inTank ? tank : player;
+          const moveSpeed = STATE.inTank ? 15 : 10;
+          const turnSpeed = STATE.inTank ? 2.2 : 3.2;
+
+          if (keys['KeyA'] || keys['ArrowLeft']) activeActor.rotation.y += turnSpeed * dt;
+          if (keys['KeyD'] || keys['ArrowRight']) activeActor.rotation.y -= turnSpeed * dt;
+
+          let forward = 0;
+          if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+          if (keys['KeyS'] || keys['ArrowDown']) forward -= 0.7;
+
+          if (forward !== 0) {
+            const nx = activeActor.position.x + Math.sin(activeActor.rotation.y) * forward * moveSpeed * dt;
+            const nz = activeActor.position.z + Math.cos(activeActor.rotation.y) * forward * moveSpeed * dt;
+            const pad = STATE.inTank ? 1.6 : 0.6;
+            if (!collidesWithBuilding(nx, activeActor.position.z, pad)) activeActor.position.x = nx;
+            if (!collidesWithBuilding(activeActor.position.x, nz, pad)) activeActor.position.z = nz;
+          }
+
+          // Update Projectiles
+          for (let i = shells.length - 1; i >= 0; i--) {
+            const s = shells[i];
+            s.position.addScaledVector(s.userData.dir, 42 * dt);
+            s.userData.life -= dt;
+            let hit = s.userData.life <= 0 || collidesWithBuilding(s.position.x, s.position.z, 0.2);
+
+            for (let j = drones.length - 1; j >= 0; j--) {
+              if (s.position.distanceTo(drones[j].position) < 2.0) {
+                scene.remove(drones[j]);
+                drones.splice(j, 1);
+                spawnDrone();
+                addScore(s.userData.isTank ? 150 : 100);
+                playTone(180, 'sawtooth', 0.35, 0.2);
+                hit = true;
+                break;
+              }
+            }
+
+            if (hit) {
+              scene.remove(s);
+              shells.splice(i, 1);
+            }
+          }
+
+          // Rotate Crates & Check Pickup
+          for (let i = crates.length - 1; i >= 0; i--) {
+            const c = crates[i];
+            c.rotation.y += 2.2 * dt;
+            if (activeActor.position.distanceTo(c.position) < 2.4) {
+              scene.remove(c);
+              crates.splice(i, 1);
+              spawnCrate();
+              addScore(50);
+              playTone(680, 'sine', 0.16);
+            }
+          }
+
+          // Animate Drones toward active actor slowly
+          drones.forEach((d, idx) => {
+            d.rotation.y += 2.5 * dt;
+            d.position.y = 2.0 + Math.sin(now * 0.004 + idx) * 0.35;
+            const toPlayer = new THREE.Vector3().subVectors(activeActor.position, d.position);
+            toPlayer.y = 0;
+            if (toPlayer.length() > 6) {
+              toPlayer.normalize();
+              d.position.addScaledVector(toPlayer, 2.8 * dt);
+            }
+          });
+        }
+
+        // Smooth Third-Person Chase Camera
+        const target = STATE.inTank ? tank : player;
+        const camOffset = new THREE.Vector3(
+          -Math.sin(target.rotation.y) * (STATE.inTank ? 12 : 9),
+          STATE.inTank ? 6.5 : 5.2,
+          -Math.cos(target.rotation.y) * (STATE.inTank ? 12 : 9)
+        );
+        camera.position.lerp(target.position.clone().add(camOffset), 0.12);
+        camera.lookAt(target.position.x, target.position.y + 1.5, target.position.z);
+
+        renderer.render(scene, camera);
+      }
+
+      animate(performance.now());
+    })();
+  </script>
+</body>
+</html>
