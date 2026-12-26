@@ -21,7 +21,7 @@ button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
 </style></head><body>
 <h1>Upload a game</h1>
 <form id="f">
-<label>Repository (owner/name)<input id="repo" required></label>
+<label>Repository (owner/name)<input id="repo" value="ajaychauhan955889825-png/Monalgame" required></label>
 <label>Game name (English)<input id="name" required></label>
 <label>Category<select id="cat"><option>Arcade</option><option>Racing</option><option>Puzzle</option><option>Action</option><option>Sports</option></select></label>
 <div class="upload-options">
@@ -33,9 +33,10 @@ button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
 <p id="msg" role="status"></p>
 <details id="deleteSection" class="library">
 <summary>Delete games</summary>
+<label>GitHub token<input id="token" type="password" required autocomplete="off"><small class="hint">Use the same token as before. Deleting games needs Contents write permission.</small></label>
+<button id="loadGames" type="button">Show games</button>
 <div id="gameList"></div>
 <p id="libraryMsg" role="status"></p>
-<label>GitHub token<input id="token" type="password" required autocomplete="off"><small class="hint">Use the same token as before. Deleting games needs Contents write permission.</small></label>
 <button id="deleteGames" class="delete-button" type="button">Delete selected games</button>
 </details>
 </form>
@@ -78,11 +79,11 @@ function decodeGames(file){
 }
 async function loadGames(){
  const list=$("gameList"),status=$("libraryMsg");
- if(!$("repo").value.trim()){
-  status.textContent="Enter the repository name above first.";
-  $("repo").focus();return;
+ if(!$("repo").value.trim()||!$("token").value.trim()){
+  status.textContent="Enter your GitHub token above to show the games.";
+  $("token").focus();return;
  }
- $("deleteGames").disabled=true;status.textContent="Loading games...";
+ $("loadGames").disabled=true;$("deleteGames").disabled=true;status.textContent="Loading games...";
  try{
   const file=await api("games.json");
   const games=file?decodeGames(file):[];
@@ -99,9 +100,9 @@ async function loadGames(){
   }
   status.textContent=`${games.length} game${games.length===1?"":"s"} found.`;
  }catch(err){status.textContent="Could not load games: "+err.message}
- finally{$("deleteGames").disabled=false}
+ finally{$("loadGames").disabled=false;$("deleteGames").disabled=false}
 }
-$("deleteSection").addEventListener("toggle",()=>{if($("deleteSection").open)loadGames()});
+$("loadGames").addEventListener("click",loadGames);
 $("deleteGames").addEventListener("click",async()=>{
  const status=$("libraryMsg");
  const selected=[...$("gameList").querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value);
