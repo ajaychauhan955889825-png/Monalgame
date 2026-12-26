@@ -12,11 +12,16 @@ button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
 .upload-options{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .upload-options label{min-width:0}
 .upload-options small{display:block;font-size:12px;margin-top:4px}
+.hint{display:block;font-size:12px;margin-top:4px}
+.library{margin-top:32px;border-top:1px solid #493d79;padding-top:16px}
+.library summary{cursor:pointer;font-size:20px;font-weight:bold}
+.game-row{display:flex;align-items:center;gap:12px;margin:12px 0;padding:12px;background:#251b57;border-radius:12px}
+.game-row input{width:auto}
+.delete-button{background:#ff7676;color:#321}
 </style></head><body>
 <h1>Upload a game</h1>
 <form id="f">
 <label>Repository (owner/name)<input id="repo" required></label>
-<label>GitHub token<input id="token" type="password" required autocomplete="off"></label>
 <label>Game name (English)<input id="name" required></label>
 <label>Category<select id="cat"><option>Arcade</option><option>Racing</option><option>Puzzle</option><option>Action</option><option>Sports</option></select></label>
 <div class="upload-options">
@@ -25,19 +30,29 @@ button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
 </div>
 <label>Thumbnail<input id="thumb" type="file" accept="image/png,image/jpeg,image/webp" required></label>
 <button id="go">Upload game</button>
-</form>
 <p id="msg" role="status"></p>
+<details id="deleteSection" class="library">
+<summary>Delete games</summary>
+<div id="gameList"></div>
+<p id="libraryMsg" role="status"></p>
+<label>GitHub token<input id="token" type="password" required autocomplete="off"><small class="hint">Use the same token as before. Deleting games needs Contents write permission.</small></label>
+<button id="deleteGames" class="delete-button" type="button">Delete selected games</button>
+</details>
+</form>
 <script>
 const $=id=>document.getElementById(id);
 const enc=t=>btoa(unescape(encodeURIComponent(t)));
 const b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(",")[1]);r.onerror=no;r.readAsDataURL(f)});
-async function api(path,body){
+async function api(path,body,method){
  const encodedPath=path.split("/").map(encodeURIComponent).join("/");
+ const headers={Accept:"application/vnd.github+json"};
+ const token=$("token").value.trim();
+ if(token)headers.Authorization="Bearer "+token;
  const r=await fetch(`https://api.github.com/repos/${$("repo").value.trim()}/contents/${encodedPath}`,{
-  method:body?"PUT":"GET",cache:"no-store",
-  headers:{Authorization:"Bearer "+$("token").value.trim(),Accept:"application/vnd.github+json"},
-  body:body&&JSON.stringify(body)});
- if(r.status==404&&!body)return null;
+  method:method||(body?"PUT":"GET"),cache:"no-store",
+  headers,
+  body:body?JSON.stringify(body):undefined});
+ if(r.status==404&&(!method||method==="GET"))return null;
  if(!r.ok)throw new Error(r.status+" "+(await r.json()).message);
  return r.json();
 }
@@ -45,6 +60,85 @@ async function save(path,content){
  const old=await api(path);
  await api(path,{message:"Add "+path,content,sha:old?.sha});
 }
+async function deletePath(path,sha){
+ await api(path,{message:"Delete "+path,sha},"DELETE");
+}
+async function deleteTree(path){
+ const entry=await api(path);
+ if(!entry)return;
+ if(Array.isArray(entry)){
+  for(const child of entry){
+   if(child.type==="dir")await deleteTree(child.path);
+   else await deletePath(child.path,child.sha);
+  }
+ }else await deletePath(entry.path||path,entry.sha);
+}
+function decodeGames(file){
+ return JSON.parse(decodeURIComponent(escape(atob(file.content.replace(/\n/g,"")))));
+}
+async function loadGames(){
+ const list=$("gameList"),status=$("libraryMsg");
+ if(!$("repo").value.trim()){
+  status.textContent="Enter the repository name above first.";
+  $("repo").focus();return;
+ }
+ $("deleteGames").disabled=true;status.textContent="Loading games...";
+ try{
+  const file=await api("games.json");
+  const games=file?decodeGames(file):[];
+  list.replaceChildren();
+  if(!games.length){status.textContent="No games to manage.";return}
+  for(const game of games){
+   const row=document.createElement("div");
+   row.className="game-row";
+   const checkbox=document.createElement("input");
+   checkbox.type="checkbox";checkbox.value=game.slug;checkbox.setAttribute("aria-label",`Select ${game.name}`);
+   const title=document.createElement("span");
+   title.textContent=game.name;
+   row.append(checkbox,title);list.append(row);
+  }
+  status.textContent=`${games.length} game${games.length===1?"":"s"} found.`;
+ }catch(err){status.textContent="Could not load games: "+err.message}
+ finally{$("deleteGames").disabled=false}
+}
+$("deleteSection").addEventListener("toggle",()=>{if($("deleteSection").open)loadGames()});
+$("deleteGames").addEventListener("click",async()=>{
+ const status=$("libraryMsg");
+ const selected=[...$("gameList").querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value);
+ if(!selected.length){status.textContent="Select at least one game to delete.";return}
+ if(!$("token").value.trim()){
+  status.textContent="Enter your GitHub token below the game list to delete games.";
+  $("token").focus();return;
+ }
+ if(!confirm(`Delete ${selected.length} selected game${selected.length===1?"":"s"}? This cannot be undone.`))return;
+ $("deleteGames").disabled=true;status.textContent="Deleting selected games...";
+ try{
+  const latest=await api("games.json");
+  const current=latest?decodeGames(latest):[];
+  const targets=current.filter(game=>selected.includes(game.slug));
+  if(targets.length!==selected.length)throw new Error("The game list changed. Reload the page and select the games again.");
+  for(const game of targets)if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(game.slug))throw new Error("Invalid game slug.");
+  const remaining=current.filter(game=>!selected.includes(game.slug));
+  for(let i=0;i<targets.length;i++){
+   const game=targets[i];
+   status.textContent=`Deleting ${game.name} (${i+1}/${targets.length})...`;
+   await deleteTree(`games/${game.slug}.html`);
+   await deleteTree(`games/${game.slug}`);
+   if(game.thumb&&!remaining.some(item=>item.thumb===game.thumb)){
+    if(!/^thumbs\/[a-zA-Z0-9._-]+$/.test(game.thumb))throw new Error("Invalid thumbnail path.");
+    await deleteTree(game.thumb);
+   }
+   await deleteTree(`play/${game.slug}.html`);
+  }
+  await api("games.json",{message:"Delete selected games",content:enc(JSON.stringify(remaining)),sha:latest?.sha});
+  const site=new URL(".",location.href).href;
+  const urls=[site,...remaining.map(game=>`${site}play/${game.slug}.html`)];
+  await save("sitemap.xml",enc(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(url=>`<url><loc>${url}</loc></url>`).join("")}</urlset>`));
+  await loadGames();
+  status.textContent=`Deleted ${targets.length} game${targets.length===1?"":"s"}.`;
+ }catch(err){status.textContent="Delete failed: "+err.message}
+ finally{$("deleteGames").disabled=false}
+});
 async function readZip(file){
  const bytes=await file.arrayBuffer(),view=new DataView(bytes);
  let end=-1;
