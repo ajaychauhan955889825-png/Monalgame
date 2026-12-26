@@ -12,6 +12,7 @@ button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
 .upload-options{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .upload-options label{min-width:0}
 .upload-options small{display:block;font-size:12px;margin-top:4px}
+.hint{display:block;font-size:12px;margin-top:4px}
 .library{margin-top:32px;border-top:1px solid #493d79;padding-top:16px}
 .game-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:12px;background:#251b57;border-radius:12px}
 .game-row button{width:auto;flex:none;margin:0;background:#ff7676;color:#321}
@@ -19,7 +20,7 @@ button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
 <h1>Upload a game</h1>
 <form id="f">
 <label>Repository (owner/name)<input id="repo" required></label>
-<label>GitHub token<input id="token" type="password" required autocomplete="off"></label>
+<label>GitHub token<input id="token" type="password" required autocomplete="off"><small class="hint">Required for upload and delete; deleting games needs Contents write permission.</small></label>
 <label>Game name (English)<input id="name" required></label>
 <label>Category<select id="cat"><option>Arcade</option><option>Racing</option><option>Puzzle</option><option>Action</option><option>Sports</option></select></label>
 <div class="upload-options">
@@ -72,6 +73,10 @@ function decodeGames(file){
 }
 async function loadGames(){
  const list=$("gameList"),status=$("libraryMsg");
+ if(!$("repo").value.trim()||!$("token").value.trim()){
+  status.textContent="Enter the repository and GitHub token above to manage games.";
+  $("token").focus();return;
+ }
  $("loadGames").disabled=true;status.textContent="Loading games...";
  try{
   const file=await api("games.json");
@@ -86,6 +91,10 @@ async function loadGames(){
    const remove=document.createElement("button");
    remove.type="button";remove.textContent="Delete";
    remove.addEventListener("click",async()=>{
+    if(!$("repo").value.trim()||!$("token").value.trim()){
+     status.textContent="Enter the repository and GitHub token above to delete games.";
+     $("token").focus();return;
+    }
     if(!confirm(`Delete "${game.name}" from the site? This cannot be undone.`))return;
     remove.disabled=true;status.textContent=`Deleting ${game.name}...`;
     try{
