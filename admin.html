@@ -22,6 +22,7 @@ button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
 <h1>Upload a game</h1>
 <form id="f">
 <label>Repository (owner/name)<input id="repo" value="ajaychauhan955889825-png/Monalgame" required></label>
+<label>GitHub token<input id="token" type="password" required autocomplete="off"><small class="hint">Use this same token for uploading and deleting games. Deleting requires Contents write permission.</small></label>
 <label>Game name (English)<input id="name" required></label>
 <label>Category<select id="cat"><option>Arcade</option><option>Racing</option><option>Puzzle</option><option>Action</option><option>Sports</option></select></label>
 <div class="upload-options">
@@ -33,7 +34,6 @@ button{margin-top:20px;background:#ffd23f;color:#2b1673;font-weight:bold}
 <p id="msg" role="status"></p>
 <details id="deleteSection" class="library">
 <summary>Delete games</summary>
-<label>GitHub token<input id="token" type="password" required autocomplete="off"><small class="hint">Use the same token as before. Deleting games needs Contents write permission.</small></label>
 <button id="loadGames" type="button">Show games</button>
 <div id="gameList"></div>
 <p id="libraryMsg" role="status"></p>
@@ -108,7 +108,7 @@ $("deleteGames").addEventListener("click",async()=>{
  const selected=[...$("gameList").querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value);
  if(!selected.length){status.textContent="Select at least one game to delete.";return}
  if(!$("token").value.trim()){
-  status.textContent="Enter your GitHub token below the game list to delete games.";
+  status.textContent="Enter the GitHub token above to delete games.";
   $("token").focus();return;
  }
  if(!confirm(`Delete ${selected.length} selected game${selected.length===1?"":"s"}? This cannot be undone.`))return;
